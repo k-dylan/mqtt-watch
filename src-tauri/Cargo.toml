@@ -17,3 +17,13 @@ tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.23"
+thiserror = "2"
+# keyring 4.x: the old `apple-native` feature no longer exists. The default `v1`
+# feature enables `apple-native-keyring-store/keychain` on macOS (macOS Keychain).
+keyring = { version = "4.2", default-features = false, features = ["v1"] }
+flate2 = "1"

@@ -1,0 +1,138 @@
+/**
+ * 前端与 Rust 后端共享的 IPC 类型定义。
+ * 与 src-tauri/src/models.rs 的 Rust DTO 保持一致（camelCase 序列化）。
+ */
+
+export type ThemePreference = "system" | "light" | "dark";
+
+export type Preferences = {
+  messageLimitPerConnection: number;
+  theme: ThemePreference;
+};
+
+export type MqttVersion = "3.1.1" | "5";
+export type ConnectionStatus =
+  | "disconnected"
+  | "connecting"
+  | "connected"
+  | "reconnecting";
+
+export type Subscription = { filter: string; qos: 0 | 1 | 2 };
+
+export type ProcessorKind = "gzip" | "base64" | "hex";
+export type ProcessorStep = { id: string; kind: ProcessorKind };
+
+export type ConnectionConfig = {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  tls: boolean;
+  mqttVersion: MqttVersion;
+  clientId: string;
+  username: string;
+  keepAliveSecs: number;
+  cleanSession: boolean;
+  autoReconnect: boolean;
+  subscriptions: Subscription[];
+  processingChain: ProcessorStep[];
+};
+
+export type ConnectionRecord = ConnectionConfig & { hasPassword: boolean };
+
+export type ConnectionInput = Omit<ConnectionConfig, "id"> & {
+  id: string | null;
+  /** null 保留原密码（新建则无密码）；"" 清除；非空设置 */
+  password: string | null;
+};
+
+export type Category = { id: string; name: string; color: string; filters: string[] };
+export type CategoryInput = {
+  id: string | null;
+  name: string;
+  color: string;
+  filters: string[];
+};
+
+export type ProcessingStatus = "original" | "ok" | "error";
+
+export type MessageDto = {
+  id: number;
+  connectionId: string;
+  /** Unix epoch milliseconds */
+  receivedAt: number;
+  topic: string;
+  qos: 0 | 1 | 2;
+  retain: boolean;
+  payloadBase64: string;
+  payloadBytes: number;
+  categoryIds: string[];
+  processingStatus: ProcessingStatus;
+  processedPayloadBase64: string | null;
+  processedPayloadBytes: number | null;
+  processingError: string | null;
+};
+
+export type ConnectionStatusDto = {
+  connectionId: string;
+  status: ConnectionStatus;
+  error?: string | null;
+  retryInMs?: number | null;
+};
+
+export type Bootstrap = {
+  version: number;
+  connections: ConnectionRecord[];
+  categories: Category[];
+  preferences: Preferences;
+  statuses: ConnectionStatusDto[];
+};
+
+export type ExportCategoryMode = "all" | "uncategorized" | "custom";
+
+export type ExportFilters = {
+  connectionId: string | null;
+  connectionName: string | null;
+  categoryMode: ExportCategoryMode;
+  categoryIds: string[];
+  categoryNames: string[];
+  topic: string | null;
+  keyword: string;
+};
+
+export type ExportFormat = "json" | "csv";
+
+export type ExportRequest = {
+  format: ExportFormat;
+  path: string;
+  /** 按当前显示顺序传入 */
+  messageIds: number[];
+  filters: ExportFilters;
+};
+
+/* ---------- 事件负载 ---------- */
+
+export type MessageBatchEvent = { messages: MessageDto[] };
+
+export type SubscriptionErrorEvent = {
+  connectionId: string;
+  filter: string;
+  error: string;
+};
+
+/* ---------- 前端视图类型 ---------- */
+
+export type CategoryMode = "all" | "uncategorized" | "custom";
+
+export type TopicFilter =
+  | { kind: "group"; path: string }
+  | { kind: "exact"; topic: string };
+
+export type ConnectionRuntime = {
+  status: ConnectionStatus;
+  error: string | null;
+  retryInMs: number | null;
+};
+
+export type PayloadViewKind = "text" | "json" | "hex";
+export type PayloadSource = "processed" | "original";

@@ -1,0 +1,255 @@
+import { useState } from "react";
+import { AlertTriangle, Loader2, Monitor, Moon, Sun } from "lucide-react";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useApp } from "@/lib/store";
+import { formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { ThemePreference } from "@/lib/types";
+
+const LIMIT_MIN = 1000;
+const LIMIT_MAX = 100000;
+const PRESETS = [5000, 20000, 50000, 100000];
+
+const THEME_OPTIONS: {
+  value: ThemePreference;
+  label: string;
+  icon: typeof Sun;
+}[] = [
+  { value: "system", label: "跟随系统", icon: Monitor },
+  { value: "light", label: "亮色", icon: Sun },
+  { value: "dark", label: "暗色", icon: Moon },
+];
+
+export function SettingsDialog() {
+  const preferences = useApp((s) => s.preferences);
+  const [limitInput, setLimitInput] = useState(() =>
+    String(preferences.messageLimitPerConnection),
+  );
+  const [theme, setTheme] = useState<ThemePreference>(preferences.theme);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const close = () => {
+    if (!pending) useApp.getState().closeDialog();
+  };
+
+  const handleSave = async () => {
+    if (pending) return;
+    const raw = limitInput.trim();
+    if (!/^\d+$/.test(raw)) {
+      setError("每连接报文上限需为 1,000–100,000 之间的整数。");
+      return;
+    }
+    const limit = Number(raw);
+    if (!Number.isInteger(limit) || limit < LIMIT_MIN || limit > LIMIT_MAX) {
+      setError("每连接报文上限需在 1,000–100,000 之间。");
+      return;
+    }
+    setError(null);
+    setPending(true);
+    const result = await useApp.getState().savePreferences({
+      messageLimitPerConnection: limit,
+      theme,
+    });
+    setPending(false);
+    if (result.ok) {
+      useApp.getState().closeDialog();
+    } else {
+      setError(result.error ?? "保存设置失败，请重试。");
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent className="max-w-[480px]" hideClose={pending}>
+        <DialogHeader>
+          <DialogTitle>设置</DialogTitle>
+          <DialogDescription>
+            偏好保存在本机，对所有服务生效；报文只保存在本次运行的内存中。
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogBody>
+          {/* 报文缓冲上限 */}
+          <section aria-labelledby="settings-buffer-title">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3
+                  id="settings-buffer-title"
+                  className="text-[12px] font-semibold text-foreground"
+                >
+                  每连接报文上限
+                </h3>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                  每个服务最多保留最近 N 条报文（1,000–100,000），超出时只淘汰该服务最旧的报文。
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center gap-2">
+              <div className="relative w-[168px]">
+                <Input
+                  id="settings-limit"
+                  type="number"
+                  inputMode="numeric"
+                  min={LIMIT_MIN}
+                  max={LIMIT_MAX}
+                  step={1000}
+                  value={limitInput}
+                  onChange={(event) => {
+                    setLimitInput(event.target.value);
+                    if (error) setError(null);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void handleSave();
+                  }}
+                  aria-label="每连接报文上限"
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? "settings-limit-error" : undefined}
+                  className="pr-10 text-right font-mono tabular-nums"
+                />
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-faint">
+                  条
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {PRESETS.map((preset) => {
+                  const active = limitInput.trim() === String(preset);
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => {
+                        setLimitInput(String(preset));
+                        if (error) setError(null);
+                      }}
+                      aria-pressed={active}
+                      className={cn(
+                        "inline-flex h-6 items-center rounded-md border px-2 font-mono text-[10px] tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+                        active
+                          ? "border-primary-border bg-primary-soft font-medium text-primary"
+                          : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",
+                      )}
+                    >
+                      {formatNumber(preset)}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {error && (
+              <p
+                id="settings-limit-error"
+                role="alert"
+                className="mt-2 flex items-start gap-1.5 text-[11px] text-destructive"
+              >
+                <AlertTriangle className="mt-[1px] size-3.5 shrink-0" />
+                {error}
+              </p>
+            )}
+
+            <p className="mt-2 text-[10px] leading-relaxed text-faint">
+              修改保存后立即按新上限裁剪各连接最旧的报文，并重新获取快照；已被淘汰的报文无法恢复。
+              调小上限会立即丢弃超出部分，请谨慎操作。
+            </p>
+          </section>
+
+          <div className="my-4 h-px bg-border" aria-hidden="true" />
+
+          {/* 外观主题 */}
+          <section aria-labelledby="settings-theme-title">
+            <h3
+              id="settings-theme-title"
+              className="text-[12px] font-semibold text-foreground"
+            >
+              外观主题
+            </h3>
+            <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">
+              跟随系统时会监听 macOS 的亮暗切换；保存后立即生效并写入偏好。
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="外观主题"
+              className="mt-3 grid grid-cols-3 gap-2"
+            >
+              {THEME_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const active = theme === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setTheme(option.value)}
+                    className={cn(
+                      "flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 text-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+                      active
+                        ? "border-primary bg-primary-soft"
+                        : "border-border bg-surface hover:border-border-strong hover:bg-surface-2",
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+                        "size-4",
+                        active ? "text-primary" : "text-muted-foreground",
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "text-[11.5px]",
+                        active
+                          ? "font-medium text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {option.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="mt-4 rounded-md border border-border bg-surface-2 px-3 py-2 text-[10px] leading-relaxed text-faint">
+            MQTT Watch 0.1.0 · 报文缓冲不写磁盘，关闭应用即清空；需要留存时请导出。
+          </div>
+        </DialogBody>
+
+        <DialogFooter>
+          <Label
+            htmlFor="settings-limit"
+            className="hidden text-[10px] font-normal text-faint sm:inline"
+          >
+            当前上限 {formatNumber(preferences.messageLimitPerConnection)} 条
+          </Label>
+          <div className="flex-1" />
+          <Button variant="outline" size="sm" onClick={close} disabled={pending}>
+            取消
+          </Button>
+          <Button size="sm" onClick={() => void handleSave()} disabled={pending}>
+            {pending && <Loader2 className="size-3.5 animate-spin" />}
+            保存设置
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
