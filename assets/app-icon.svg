@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="MQTT Watch">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c2f33"/>
+      <stop offset="1" stop-color="#071a1d"/>
+    </linearGradient>
+    <linearGradient id="bubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#44e0c1"/>
+      <stop offset="1" stop-color="#16a68f"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <circle cx="760" cy="264" r="54" fill="#f6c667"/>
+  <path
+    d="M236 336h480c44 0 80 36 80 80v204c0 44-36 80-80 80H526l-134 104 28-104H236c-44 0-80-36-80-80V416c0-44 36-80 80-80Z"
+    fill="url(#bubble)"
+  />
+  <rect x="238" y="434" width="300" height="36" rx="18" fill="#082a2b" opacity=".84"/>
+  <rect x="238" y="506" width="410" height="36" rx="18" fill="#082a2b" opacity=".56"/>
+  <rect x="238" y="578" width="216" height="36" rx="18" fill="#082a2b" opacity=".36"/>
+</svg>
