@@ -45,25 +45,10 @@ export function errorMessage(err: unknown): string {
   }
 }
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
 /** 从可能为空的用户输入里取首字符作为服务图标文案。 */
 export function initialOf(name: string): string {
   const trimmed = name.trim();
   if (!trimmed) return "?";
   const first = Array.from(trimmed)[0] ?? "?";
   return first.toUpperCase();
-}
-
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    target.isContentEditable
-  );
 }

@@ -219,7 +219,7 @@ fn build_transport(tls: bool) -> Result<Transport, String> {
     // certificate + hostname. It `.expect()`s when loading roots fails; catch
     // that so a broken trust store becomes a displayable error instead of a
     // panicking worker.
-    match std::panic::catch_unwind(|| Transport::tls_with_default_config()) {
+    match std::panic::catch_unwind(Transport::tls_with_default_config) {
         Ok(transport) => Ok(transport),
         Err(_) => Err("TLS 初始化失败：无法加载系统根证书".to_string()),
     }
@@ -547,7 +547,7 @@ pub async fn run_worker(
     let mut backoff_ms: u64 = INITIAL_BACKOFF_MS;
 
     'worker: loop {
-        let failure = match spawn_session(&config, password.as_deref()) {
+        let error = match spawn_session(&config, password.as_deref()) {
             Ok(mut session) => {
                 match run_session(
                     &state,
@@ -560,15 +560,11 @@ pub async fn run_worker(
                 .await
                 {
                     SessionEnd::Stopped | SessionEnd::Stale => break 'worker,
-                    SessionEnd::Failed(error) => Some(error),
+                    SessionEnd::Failed(error) => error,
                 }
             }
             // Building the session failed (e.g. TLS trust store unreadable).
-            Err(error) => Some(error),
-        };
-
-        let Some(error) = failure else {
-            break 'worker;
+            Err(error) => error,
         };
 
         if !config.auto_reconnect {
@@ -610,6 +606,101 @@ async fn wait_backoff(control_rx: &mut UnboundedReceiver<ControlMessage>, delay_
     }
 }
 
+/// Bookkeeping for requested and in-flight subscriptions on one session.
+///
+/// One filter is sent per SUBSCRIBE packet, so a SUBACK's code list maps 1:1 to
+/// that filter. rumqttc's `Outgoing::Subscribe(pkid)` event carries only the
+/// packet id (not the filters), so enqueued requests are kept in a FIFO and
+/// matched to outgoing packet ids in order.
+#[derive(Default)]
+struct SubscriptionTracker {
+    /// Last requested QoS per filter (in flight or acknowledged). Updated when
+    /// a SUBSCRIBE is enqueued and rolled back when the broker rejects it.
+    requested: HashMap<String, u8>,
+    /// Filters of SUBSCRIBE requests enqueued but not yet emitted as outgoing
+    /// packets, in request order.
+    queued: VecDeque<(String, u8)>,
+    /// packet id -> the single (filter, requested QoS) it belongs to.
+    in_flight: HashMap<u16, (String, u8)>,
+}
+
+impl SubscriptionTracker {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    /// Forget everything. Called on every CONNACK: the session starts without
+    /// our subscriptions, then the full saved list is requested again.
+    fn reset(&mut self) {
+        self.requested.clear();
+        self.queued.clear();
+        self.in_flight.clear();
+    }
+
+    /// A SUBSCRIBE for `filter`/`qos` was successfully enqueued.
+    fn on_subscribe_enqueued(&mut self, filter: &str, qos: u8) {
+        self.requested.insert(filter.to_string(), qos);
+        self.queued.push_back((filter.to_string(), qos));
+    }
+
+    /// `Outgoing::Subscribe(pkid)`: bind the packet id to the oldest queued request.
+    fn on_outgoing_subscribe(&mut self, pkid: u16) {
+        if let Some((filter, qos)) = self.queued.pop_front() {
+            self.in_flight.insert(pkid, (filter, qos));
+        }
+    }
+
+    /// Consume the request a SUBACK belongs to.
+    fn take_suback(&mut self, pkid: u16) -> Option<(String, u8)> {
+        self.in_flight.remove(&pkid)
+    }
+
+    /// The broker rejected the request (or returned no code for it). Forget it
+    /// only if it is still the latest request for that filter: a late SUBACK
+    /// for an older QoS must not wipe a newer re-subscribe already in flight.
+    fn reject(&mut self, filter: &str, requested_qos: u8) -> bool {
+        if self.requested.get(filter) == Some(&requested_qos) {
+            self.requested.remove(filter);
+            true
+        } else {
+            false
+        }
+    }
+
+    #[cfg(test)]
+    fn has_requested(&self, filter: &str, qos: u8) -> bool {
+        self.requested.get(filter) == Some(&qos)
+    }
+
+    /// Requested filters that are no longer desired (sorted so the emitted
+    /// UNSUBSCRIBE order is deterministic).
+    fn filters_to_unsubscribe(&self, desired: &[Subscription]) -> Vec<String> {
+        let mut removals: Vec<String> = self
+            .requested
+            .keys()
+            .filter(|filter| !desired.iter().any(|sub| sub.filter == **filter))
+            .cloned()
+            .collect();
+        removals.sort();
+        removals
+    }
+
+    /// Desired subscriptions that are new or whose QoS differs from the last
+    /// requested value. The returned refs borrow only `desired`.
+    fn subscriptions_to_send<'a>(&self, desired: &'a [Subscription]) -> Vec<&'a Subscription> {
+        desired
+            .iter()
+            .filter(|sub| self.requested.get(&sub.filter) != Some(&sub.qos))
+            .collect()
+    }
+
+    /// The UNSUBSCRIBE for `filter` was attempted (whether or not enqueueing
+    /// succeeded); the filter is no longer requested.
+    fn on_unsubscribe_enqueued(&mut self, filter: &str) {
+        self.requested.remove(filter);
+    }
+}
+
 async fn run_session(
     state: &AppState,
     connection_id: &str,
@@ -621,15 +712,7 @@ async fn run_session(
     let Session { client, events, .. } = session;
 
     let mut connected = false;
-    // Last requested QoS per filter. Updated when a SUBSCRIBE is enqueued and
-    // rolled back when the broker rejects it via SUBACK.
-    let mut sent: HashMap<String, u8> = HashMap::new();
-    // Filters of SUBSCRIBE requests enqueued but not yet emitted as outgoing
-    // packets, in request order. `Outgoing::Subscribe(pkid)` carries only the
-    // packet id (not the filters), so we align the two FIFO streams.
-    let mut pending_subscribe_groups: VecDeque<(String, u8)> = VecDeque::new();
-    // pkid -> requested filters, filled when `Outgoing::Subscribe(pkid)` shows up.
-    let mut pending_subacks: HashMap<u16, Vec<(String, u8)>> = HashMap::new();
+    let mut tracker = SubscriptionTracker::new();
 
     loop {
         tokio::select! {
@@ -645,8 +728,7 @@ async fn run_session(
                             client,
                             connection_id,
                             generation,
-                            &mut sent,
-                            &mut pending_subscribe_groups,
+                            &mut tracker,
                             &desired,
                         )
                         .await;
@@ -664,9 +746,7 @@ async fn run_session(
                     };
                     connected = true;
                     *backoff_ms = INITIAL_BACKOFF_MS;
-                    sent.clear();
-                    pending_subscribe_groups.clear();
-                    pending_subacks.clear();
+                    tracker.reset();
                     // Every CONNACK (initial connect and each reconnect)
                     // re-subscribes the full saved subscription list.
                     for subscription in &subscriptions {
@@ -675,8 +755,7 @@ async fn run_session(
                             client,
                             connection_id,
                             generation,
-                            &mut sent,
-                            &mut pending_subscribe_groups,
+                            &mut tracker,
                             &subscription.filter,
                             subscription.qos,
                         )
@@ -696,17 +775,14 @@ async fn run_session(
                     }
                 }
                 Some(Ok(NetEvent::SubscribeSent { pkid })) => {
-                    if let Some(group) = pending_subscribe_groups.pop_front() {
-                        pending_subacks.insert(pkid, vec![group]);
-                    }
+                    tracker.on_outgoing_subscribe(pkid);
                 }
                 Some(Ok(NetEvent::SubAck { pkid, codes, reason })) => {
                     handle_suback(
                         state,
                         connection_id,
                         generation,
-                        &mut pending_subacks,
-                        &mut sent,
+                        &mut tracker,
                         pkid,
                         &codes,
                         reason.as_deref(),
@@ -726,21 +802,18 @@ async fn run_session(
 
 /// Enqueue one SUBSCRIBE (one filter per packet so SUBACK codes map 1:1) and
 /// remember it as "requested". Returns whether it was enqueued.
-#[allow(clippy::too_many_arguments)]
 async fn request_subscribe(
     state: &AppState,
     client: &NetClient,
     connection_id: &str,
     generation: u64,
-    sent: &mut HashMap<String, u8>,
-    pending_subscribe_groups: &mut VecDeque<(String, u8)>,
+    tracker: &mut SubscriptionTracker,
     filter: &str,
     qos: u8,
 ) -> bool {
     match client.subscribe(filter, qos).await {
         Ok(()) => {
-            sent.insert(filter.to_string(), qos);
-            pending_subscribe_groups.push_back((filter.to_string(), qos));
+            tracker.on_subscribe_enqueued(filter, qos);
             true
         }
         Err(error) => {
@@ -762,26 +835,13 @@ async fn apply_subscription_diff(
     client: &NetClient,
     connection_id: &str,
     generation: u64,
-    sent: &mut HashMap<String, u8>,
-    pending_subscribe_groups: &mut VecDeque<(String, u8)>,
+    tracker: &mut SubscriptionTracker,
     desired: &[Subscription],
 ) {
-    let desired_qos: HashMap<&str, u8> = desired
-        .iter()
-        .map(|subscription| (subscription.filter.as_str(), subscription.qos))
-        .collect();
-
-    let mut removals: Vec<String> = sent
-        .keys()
-        .filter(|filter| !desired_qos.contains_key(filter.as_str()))
-        .cloned()
-        .collect();
-    removals.sort();
-
-    for filter in removals {
+    for filter in tracker.filters_to_unsubscribe(desired) {
         match client.unsubscribe(&filter).await {
             Ok(()) => {
-                sent.remove(&filter);
+                tracker.on_unsubscribe_enqueued(&filter);
             }
             Err(error) => {
                 state.emit_subscription_error(
@@ -790,69 +850,61 @@ async fn apply_subscription_diff(
                     &filter,
                     &format!("发送取消订阅请求失败：{error}"),
                 );
-                sent.remove(&filter);
+                tracker.on_unsubscribe_enqueued(&filter);
             }
         }
     }
 
-    for subscription in desired {
-        if sent.get(&subscription.filter) != Some(&subscription.qos) {
-            request_subscribe(
-                state,
-                client,
-                connection_id,
-                generation,
-                sent,
-                pending_subscribe_groups,
-                &subscription.filter,
-                subscription.qos,
-            )
-            .await;
-        }
+    for subscription in tracker.subscriptions_to_send(desired) {
+        request_subscribe(
+            state,
+            client,
+            connection_id,
+            generation,
+            tracker,
+            &subscription.filter,
+            subscription.qos,
+        )
+        .await;
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Handle the SUBACK for the single-filter SUBSCRIBE identified by `pkid`.
+/// A failure (or a missing code) emits `subscription-error` for that filter and
+/// forgets the request unless a newer request for the same filter is in flight.
 fn handle_suback(
     state: &AppState,
     connection_id: &str,
     generation: u64,
-    pending_subacks: &mut HashMap<u16, Vec<(String, u8)>>,
-    sent: &mut HashMap<String, u8>,
+    tracker: &mut SubscriptionTracker,
     pkid: u16,
     codes: &[SubAckCode],
     reason: Option<&str>,
 ) {
-    let Some(group) = pending_subacks.remove(&pkid) else {
+    let Some((filter, requested_qos)) = tracker.take_suback(pkid) else {
         return;
     };
-    for (index, (filter, requested_qos)) in group.iter().enumerate() {
-        match codes.get(index) {
-            Some(SubAckCode::Success) => {}
-            Some(SubAckCode::Failure(message)) => {
-                let mut full = message.clone();
-                if let Some(reason) = reason {
-                    if !reason.is_empty() {
-                        full = format!("{full}（Broker 说明：{reason}）");
-                    }
-                }
-                state.emit_subscription_error(connection_id, generation, filter, &full);
-                // Do not silently treat a rejected subscription as in effect.
-                if sent.get(filter) == Some(requested_qos) {
-                    sent.remove(filter);
+    match codes.first() {
+        Some(SubAckCode::Success) => {}
+        Some(SubAckCode::Failure(message)) => {
+            let mut full = message.clone();
+            if let Some(reason) = reason {
+                if !reason.is_empty() {
+                    full = format!("{full}（Broker 说明：{reason}）");
                 }
             }
-            None => {
-                state.emit_subscription_error(
-                    connection_id,
-                    generation,
-                    filter,
-                    "Broker 的 SUBACK 返回码数量少于订阅数，无法确认该订阅结果",
-                );
-                if sent.get(filter) == Some(requested_qos) {
-                    sent.remove(filter);
-                }
-            }
+            state.emit_subscription_error(connection_id, generation, &filter, &full);
+            // Do not silently treat a rejected subscription as in effect.
+            tracker.reject(&filter, requested_qos);
+        }
+        None => {
+            state.emit_subscription_error(
+                connection_id,
+                generation,
+                &filter,
+                "Broker 的 SUBACK 返回码数量少于订阅数，无法确认该订阅结果",
+            );
+            tracker.reject(&filter, requested_qos);
         }
     }
 }
@@ -867,6 +919,104 @@ async fn graceful_disconnect(client: &NetClient) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn subscription(filter: &str, qos: u8) -> Subscription {
+        Subscription {
+            filter: filter.to_string(),
+            qos,
+        }
+    }
+
+    #[test]
+    fn tracker_maps_outgoing_pkids_to_requests_in_fifo_order() {
+        let mut tracker = SubscriptionTracker::new();
+        tracker.on_subscribe_enqueued("a/#", 0);
+        tracker.on_subscribe_enqueued("b/#", 1);
+        tracker.on_outgoing_subscribe(7);
+        tracker.on_outgoing_subscribe(8);
+
+        assert_eq!(tracker.take_suback(8), Some(("b/#".to_string(), 1)));
+        assert_eq!(tracker.take_suback(7), Some(("a/#".to_string(), 0)));
+        // A duplicate / late SUBACK for an already-consumed pkid is ignored.
+        assert_eq!(tracker.take_suback(7), None);
+        // Outgoing event with nothing queued is a no-op.
+        tracker.on_outgoing_subscribe(9);
+        assert_eq!(tracker.take_suback(9), None);
+    }
+
+    #[test]
+    fn tracker_late_suback_does_not_clear_a_newer_request() {
+        let mut tracker = SubscriptionTracker::new();
+        tracker.on_subscribe_enqueued("a/#", 0);
+        tracker.on_outgoing_subscribe(1);
+        // QoS changed to 1 before the first SUBACK arrived.
+        tracker.on_subscribe_enqueued("a/#", 1);
+        tracker.on_outgoing_subscribe(2);
+
+        // Late failure for the old QoS 0 request must not forget the newer QoS 1.
+        let (filter, old_qos) = tracker.take_suback(1).unwrap();
+        assert_eq!(filter, "a/#");
+        assert_eq!(old_qos, 0);
+        assert!(!tracker.reject(&filter, old_qos));
+        assert!(tracker.has_requested("a/#", 1));
+
+        // Failure for the current request does forget it (not silently "granted").
+        let (filter, current_qos) = tracker.take_suback(2).unwrap();
+        assert_eq!(current_qos, 1);
+        assert!(tracker.reject(&filter, current_qos));
+        assert!(!tracker.has_requested("a/#", 1));
+        assert!(!tracker.reject(&filter, current_qos));
+    }
+
+    #[test]
+    fn tracker_diff_reports_unsubscribes_qos_changes_and_additions() {
+        let mut tracker = SubscriptionTracker::new();
+        tracker.on_subscribe_enqueued("keep/#", 0);
+        tracker.on_subscribe_enqueued("qos/#", 0);
+        tracker.on_subscribe_enqueued("remove/#", 0);
+
+        let desired = vec![
+            subscription("keep/#", 0),
+            subscription("qos/#", 2),
+            subscription("new/#", 1),
+        ];
+        assert_eq!(tracker.filters_to_unsubscribe(&desired), vec!["remove/#"]);
+        let to_send: Vec<(String, u8)> = tracker
+            .subscriptions_to_send(&desired)
+            .into_iter()
+            .map(|sub| (sub.filter.clone(), sub.qos))
+            .collect();
+        assert_eq!(
+            to_send,
+            vec![("qos/#".to_string(), 2), ("new/#".to_string(), 1)]
+        );
+
+        tracker.on_unsubscribe_enqueued("remove/#");
+        assert!(!tracker.has_requested("remove/#", 0));
+        assert_eq!(
+            tracker.filters_to_unsubscribe(&desired),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn tracker_reset_forgets_requests_in_flight_and_queued() {
+        let mut tracker = SubscriptionTracker::new();
+        tracker.on_subscribe_enqueued("a/#", 0);
+        tracker.on_outgoing_subscribe(1);
+        tracker.on_subscribe_enqueued("b/#", 2);
+
+        tracker.reset();
+        assert_eq!(tracker.take_suback(1), None);
+        assert!(!tracker.has_requested("a/#", 0));
+        assert!(!tracker.has_requested("b/#", 2));
+        // Nothing queued remains: an outgoing subscribe maps to nothing.
+        tracker.on_outgoing_subscribe(5);
+        assert_eq!(tracker.take_suback(5), None);
+        // After reset every desired subscription is (re)requested.
+        let desired = vec![subscription("a/#", 0), subscription("b/#", 2)];
+        assert_eq!(tracker.subscriptions_to_send(&desired).len(), 2);
+    }
 
     #[test]
     fn backoff_doubles_from_one_second_and_caps_at_thirty() {

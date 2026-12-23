@@ -307,6 +307,28 @@ pub struct ConnectionStatusDto {
     pub retry_in_ms: Option<u64>,
 }
 
+impl ConnectionStatusDto {
+    /// Status DTO with no error and no retry countdown.
+    pub fn new(connection_id: &str, status: ConnectionStatus) -> Self {
+        Self {
+            connection_id: connection_id.to_string(),
+            status,
+            error: None,
+            retry_in_ms: None,
+        }
+    }
+
+    pub fn with_error(mut self, error: impl Into<String>) -> Self {
+        self.error = Some(error.into());
+        self
+    }
+
+    pub fn with_retry(mut self, retry_in_ms: Option<u64>) -> Self {
+        self.retry_in_ms = retry_in_ms;
+        self
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bootstrap {

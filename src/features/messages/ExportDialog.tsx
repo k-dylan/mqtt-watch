@@ -28,6 +28,7 @@ import {
 } from "@/lib/exporting";
 import { exportFilename, formatNumber } from "@/lib/format";
 import { topicFilterToText } from "@/lib/topic-filter";
+import { handleRadioGroupKeyDown } from "@/lib/a11y";
 import { cn, errorMessage } from "@/lib/utils";
 import type { ExportFormat } from "@/lib/types";
 
@@ -174,7 +175,12 @@ export function ExportDialog() {
 
         <DialogBody>
           {/* 格式选择 */}
-          <div role="radiogroup" aria-label="导出格式" className="grid grid-cols-2 gap-2">
+          <div
+            role="radiogroup"
+            aria-label="导出格式"
+            onKeyDown={handleRadioGroupKeyDown}
+            className="grid grid-cols-2 gap-2"
+          >
             {FORMAT_OPTIONS.map((option) => {
               const Icon = option.icon;
               const active = format === option.value;

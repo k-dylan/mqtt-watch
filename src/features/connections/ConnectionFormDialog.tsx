@@ -1,17 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import {
-  AlertTriangle,
-  ListFilter,
-  Loader2,
-  Lock,
-  Plug,
-  Plus,
-  RefreshCw,
-  Server,
-  Trash2,
-  Workflow,
-} from "lucide-react";
+import { AlertTriangle, Loader2, Lock, Plug, Trash2, Workflow } from "lucide-react";
 import {
   Dialog,
   DialogBody,
@@ -22,41 +11,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { Hint } from "@/components/simple-tooltip";
 import { useApp } from "@/lib/store";
-import { cn, generateClientId, generateId } from "@/lib/utils";
-import type { MqttVersion } from "@/lib/types";
+import { STATUS_LABELS } from "@/lib/format";
+import { processorLabel } from "@/lib/processor-options";
+import { generateClientId, generateId } from "@/lib/utils";
 import {
   buildConnectionInput,
   connectionToForm,
   createEmptyConnectionForm,
-  endpointSummary,
-  processorLabel,
   subscriptionRowErrors,
   tlsPortAfterToggle,
   validateConnectionFields,
   type ConnectionFormValues,
   type SubscriptionRow,
 } from "./connection-form";
+import { ConnectionFields } from "./ConnectionFields";
+import { SectionTitle } from "./ConnectionFormBits";
 import { ProcessingChainEditor } from "./ProcessingChainEditor";
+import { SubscriptionEditor } from "./SubscriptionEditor";
 
-const STATUS_TEXT: Record<string, string> = {
-  connected: "已连接",
-  connecting: "连接中",
-  reconnecting: "重连中",
-  disconnected: "未连接",
-};
-
+/**
+ * 添加 / 编辑服务弹窗：表单状态与提交编排。
+ * 字段区、订阅编辑器、处理链编辑器、开关行分别在各自文件；密码文案见 describePasswordField。
+ */
 export function ConnectionFormDialog({ connectionId }: { connectionId: string | null }) {
   const connections = useApp((s) => s.connections);
   const runtimes = useApp((s) => s.runtimes);
@@ -238,32 +215,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
     useApp.getState().closeDialog();
   };
 
-  const statusText = STATUS_TEXT[status] ?? "未连接";
-  const passwordPlaceholder = locked
-    ? hasPassword
-      ? "已保存（已锁定）"
-      : "未设置密码"
-    : hasPassword
-      ? form.clearPassword
-        ? "保存后将清除已保存密码"
-        : "已保存 · 留空保持不变"
-      : "未设置密码";
-  const passwordHint = locked
-    ? hasPassword
-      ? "连接参数已锁定：已保存的密码保持不变，断开连接后才可修改。"
-      : "连接参数已锁定：断开连接后才可设置密码。"
-    : hasPassword
-      ? form.clearPassword
-        ? "保存后将清除已保存的密码；若同时填写新密码，则改为更新密码。"
-        : form.password.length > 0
-          ? "保存后将用新密码替换已保存的密码（保存到 macOS 钥匙串）。"
-          : "已在 macOS 钥匙串中保存密码；留空保持不变，填写则更新。"
-      : form.password.length > 0
-        ? "密码将保存到 macOS 钥匙串，不会写入 state.json。"
-        : "未保存密码。密码保存在 macOS 钥匙串，不会写入 state.json。";
-
-  const errorText = (key: string, id: string) =>
-    fieldErrors[key] ? <FieldError id={id}>{fieldErrors[key]}</FieldError> : null;
+  const statusText = STATUS_LABELS[status];
 
   return (
     <Dialog
@@ -307,337 +259,29 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
             </div>
           )}
 
-          {/* ------------------------------ 连接 ------------------------------ */}
-          <section className="space-y-3" aria-labelledby="conn-section-basic">
-            <SectionTitle
-              id="conn-section-basic"
-              icon={<Server className="size-3.5" />}
-              title="连接"
-              hint={endpointSummary(form.host, form.port, form.tls)}
-            />
-
-            <div>
-              <Label htmlFor="conn-name">
-                服务名称 <RequiredMark />
-              </Label>
-              <Input
-                id="conn-name"
-                value={form.name}
-                onChange={(event) => patch({ name: event.target.value }, "name")}
-                placeholder="例如 本地开发 Broker"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={fieldErrors.name ? true : undefined}
-                aria-describedby={fieldErrors.name ? "conn-name-error" : undefined}
-                className="mt-1.5"
-              />
-              {errorText("name", "conn-name-error")}
-            </div>
-
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-7">
-                <Label htmlFor="conn-host">
-                  Host <RequiredMark />
-                </Label>
-                <Input
-                  id="conn-host"
-                  value={form.host}
-                  onChange={(event) => patch({ host: event.target.value }, "host")}
-                  placeholder="例如 127.0.0.1 或 broker.example.com"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={locked}
-                  aria-invalid={fieldErrors.host ? true : undefined}
-                  aria-describedby={fieldErrors.host ? "conn-host-error" : undefined}
-                  className="mt-1.5 font-mono text-[11.5px]"
-                />
-                {errorText("host", "conn-host-error")}
-              </div>
-              <div className="col-span-2">
-                <Label htmlFor="conn-port">
-                  端口 <RequiredMark />
-                </Label>
-                <Input
-                  id="conn-port"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={65535}
-                  value={form.port}
-                  onChange={(event) => patch({ port: event.target.value }, "port")}
-                  placeholder={form.tls ? "8883" : "1883"}
-                  disabled={locked}
-                  aria-invalid={fieldErrors.port ? true : undefined}
-                  aria-describedby={fieldErrors.port ? "conn-port-error" : undefined}
-                  className="mt-1.5 font-mono text-[11.5px] tabular-nums"
-                />
-                {errorText("port", "conn-port-error")}
-              </div>
-              <div className="col-span-3">
-                <Label htmlFor="conn-tls">TLS 加密</Label>
-                <div
-                  className={cn(
-                    "mt-1.5 flex h-8 items-center justify-between gap-2 rounded-md border border-input bg-[var(--input-bg)] px-2.5",
-                    locked && "opacity-60",
-                  )}
-                >
-                  <span className="truncate text-[11px] text-foreground">
-                    {form.tls ? "已启用" : "未启用"}
-                  </span>
-                  <Switch
-                    id="conn-tls"
-                    checked={form.tls}
-                    onCheckedChange={handleTlsChange}
-                    disabled={locked}
-                    aria-label="TLS 加密"
-                    title="启用 TLS 时默认端口切换为 8883，关闭后回到 1883"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-4">
-                <Label htmlFor="conn-mqttVersion">MQTT 版本</Label>
-                <Select
-                  value={form.mqttVersion}
-                  onValueChange={(value) => patch({ mqttVersion: value as MqttVersion })}
-                  disabled={locked}
-                >
-                  <SelectTrigger id="conn-mqttVersion" className="mt-1.5" aria-label="MQTT 版本">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="3.1.1">MQTT 3.1.1</SelectItem>
-                    <SelectItem value="5">MQTT 5</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="col-span-8">
-                <Label htmlFor="conn-clientId">
-                  Client ID <RequiredMark />
-                </Label>
-                <div className="mt-1.5 flex items-center gap-1.5">
-                  <Input
-                    id="conn-clientId"
-                    value={form.clientId}
-                    onChange={(event) =>
-                      patch({ clientId: event.target.value }, "clientId")
-                    }
-                    placeholder="mqtt-watch-xxxxxxxx"
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={locked}
-                    aria-invalid={fieldErrors.clientId ? true : undefined}
-                    aria-describedby={fieldErrors.clientId ? "conn-clientId-error" : undefined}
-                    className="font-mono text-[11.5px]"
-                  />
-                  <Hint label="重新生成默认 Client ID">
-                    <button
-                      type="button"
-                      aria-label="重新生成默认 Client ID"
-                      onClick={handleRegenerateClientId}
-                      disabled={locked}
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-input text-muted-foreground outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-40"
-                    >
-                      <RefreshCw className="size-3.5" />
-                    </button>
-                  </Hint>
-                </div>
-                {errorText("clientId", "conn-clientId-error")}
-                <p className="mt-1 text-[10px] leading-relaxed text-faint">
-                  新建时默认生成 mqtt-watch-8 位十六进制；保存后沿用，不会每次连接随机变化。
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-6">
-                <Label htmlFor="conn-username">用户名</Label>
-                <Input
-                  id="conn-username"
-                  value={form.username}
-                  onChange={(event) => patch({ username: event.target.value })}
-                  placeholder="可选"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={locked}
-                  className="mt-1.5"
-                />
-              </div>
-              <div className="col-span-6">
-                <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor="conn-password">密码</Label>
-                  {hasPassword && !locked && (
-                    <button
-                      type="button"
-                      onClick={handleToggleClearPassword}
-                      className="text-[10.5px] text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/45"
-                    >
-                      {form.clearPassword ? "撤销清除密码" : "清除已保存的密码"}
-                    </button>
-                  )}
-                </div>
-                <Input
-                  id="conn-password"
-                  type="password"
-                  value={form.password}
-                  onChange={(event) => handlePasswordChange(event.target.value)}
-                  placeholder={passwordPlaceholder}
-                  autoComplete="new-password"
-                  disabled={locked}
-                  className="mt-1.5"
-                />
-                <p className="mt-1 text-[10px] leading-relaxed text-faint">{passwordHint}</p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-12 gap-3">
-              <div className="col-span-4">
-                <Label htmlFor="conn-keepAlive">Keep Alive（秒）</Label>
-                <Input
-                  id="conn-keepAlive"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={65535}
-                  value={form.keepAliveSecs}
-                  onChange={(event) =>
-                    patch({ keepAliveSecs: event.target.value }, "keepAlive")
-                  }
-                  disabled={locked}
-                  aria-invalid={fieldErrors.keepAlive ? true : undefined}
-                  aria-describedby={fieldErrors.keepAlive ? "conn-keepAlive-error" : undefined}
-                  className="mt-1.5 font-mono text-[11.5px] tabular-nums"
-                />
-                {errorText("keepAlive", "conn-keepAlive-error")}
-              </div>
-              <div className="col-span-4">
-                <Label htmlFor="conn-cleanSession">Clean Session</Label>
-                <div
-                  className={cn(
-                    "mt-1.5 flex h-8 items-center justify-between gap-2 rounded-md border border-input bg-[var(--input-bg)] px-2.5",
-                    locked && "opacity-60",
-                  )}
-                >
-                  <span className="truncate text-[11px] text-foreground">连接时清除会话</span>
-                  <Switch
-                    id="conn-cleanSession"
-                    checked={form.cleanSession}
-                    onCheckedChange={(checked) => patch({ cleanSession: checked })}
-                    disabled={locked}
-                    aria-label="Clean Session"
-                  />
-                </div>
-              </div>
-              <div className="col-span-4">
-                <Label htmlFor="conn-autoReconnect">自动重连</Label>
-                <div
-                  className={cn(
-                    "mt-1.5 flex h-8 items-center justify-between gap-2 rounded-md border border-input bg-[var(--input-bg)] px-2.5",
-                    locked && "opacity-60",
-                  )}
-                >
-                  <span className="truncate text-[11px] text-foreground">断线后指数退避</span>
-                  <Switch
-                    id="conn-autoReconnect"
-                    checked={form.autoReconnect}
-                    onCheckedChange={(checked) => patch({ autoReconnect: checked })}
-                    disabled={locked}
-                    aria-label="自动重连"
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
+          <ConnectionFields
+            form={form}
+            fieldErrors={fieldErrors}
+            locked={locked}
+            hasPassword={hasPassword}
+            patch={patch}
+            onTlsChange={handleTlsChange}
+            onRegenerateClientId={handleRegenerateClientId}
+            onPasswordChange={handlePasswordChange}
+            onToggleClearPassword={handleToggleClearPassword}
+          />
 
           <div className="h-px bg-border" aria-hidden="true" />
 
-          {/* ------------------------------ 订阅 ------------------------------ */}
-          <section className="space-y-2" aria-labelledby="conn-section-sub">
-            <SectionTitle
-              id="conn-section-sub"
-              icon={<ListFilter className="size-3.5" />}
-              title="订阅"
-              hint={`${subCount} 条订阅`}
-            />
-            <p className="text-[10.5px] leading-relaxed text-muted-foreground">
-              {locked
-                ? "服务已连接：保存后新增、删除或修改 QoS 的订阅会立即发送给 broker，SUBACK 失败会在界面提示。"
-                : "连接成功后会自动订阅下列全部 topic；修改后需重新保存。"}{" "}
-              支持 + 单级通配与 # 多级通配（# 只能在最后一级），同一服务内 filter 不能重复；留空的订阅行不会保存。
-            </p>
-
-            {form.subscriptions.length === 0 ? (
-              <div className="rounded-md border border-dashed border-border-strong bg-surface-2 px-3 py-2 text-[11px] text-muted-foreground">
-                还没有订阅。保存后可在连接时自动订阅；也可以稍后回来添加。
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {form.subscriptions.map((row, index) => {
-                  const err = subErrors[row.key];
-                  return (
-                    <div key={row.key}>
-                      <div className="grid grid-cols-[minmax(0,1fr)_92px_28px] items-center gap-1.5">
-                        <Input
-                          id={`sub-${row.key}`}
-                          value={row.filter}
-                          onChange={(event) =>
-                            updateSubscription(row.key, { filter: event.target.value })
-                          }
-                          placeholder={
-                            index === 0 ? "例如 factory/+/state 或 alarm/#" : "topic filter"
-                          }
-                          aria-label={`订阅 filter ${index + 1}`}
-                          aria-invalid={err ? true : undefined}
-                          aria-describedby={err ? `sub-${row.key}-error` : undefined}
-                          spellCheck={false}
-                          autoComplete="off"
-                          className="font-mono text-[11.5px]"
-                        />
-                        <Select
-                          value={String(row.qos)}
-                          onValueChange={(value) =>
-                            updateSubscription(row.key, { qos: Number(value) as 0 | 1 | 2 })
-                          }
-                        >
-                          <SelectTrigger
-                            aria-label={`订阅 ${index + 1} 的 QoS`}
-                            className="h-8 font-mono text-[11px]"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0">QoS 0</SelectItem>
-                            <SelectItem value="1">QoS 1</SelectItem>
-                            <SelectItem value="2">QoS 2</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <Hint label="删除订阅">
-                          <button
-                            type="button"
-                            aria-label={`删除订阅 ${index + 1}`}
-                            onClick={() => removeSubscription(row.key)}
-                            className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-destructive-soft hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/45"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        </Hint>
-                      </div>
-                      {err && (
-                        <FieldError id={`sub-${row.key}-error`}>{err}</FieldError>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            <Button type="button" size="xs" variant="outline" onClick={addSubscription}>
-              <Plus className="size-3" />
-              添加订阅
-            </Button>
-          </section>
+          <SubscriptionEditor
+            rows={form.subscriptions}
+            errors={subErrors}
+            count={subCount}
+            locked={locked}
+            onUpdate={updateSubscription}
+            onAdd={addSubscription}
+            onRemove={removeSubscription}
+          />
 
           <div className="h-px bg-border" aria-hidden="true" />
 
@@ -698,53 +342,5 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function RequiredMark() {
-  return (
-    <span className="text-destructive" aria-hidden="true">
-      {" "}
-      *
-    </span>
-  );
-}
-
-function FieldError({ id, children }: { id?: string; children: ReactNode }) {
-  return (
-    <p
-      id={id}
-      role="alert"
-      className="mt-1 flex items-start gap-1 text-[10.5px] leading-relaxed text-destructive"
-    >
-      <AlertTriangle className="mt-[1px] size-3 shrink-0" />
-      <span className="min-w-0 flex-1 break-words">{children}</span>
-    </p>
-  );
-}
-
-function SectionTitle({
-  icon,
-  title,
-  hint,
-  id,
-}: {
-  icon: ReactNode;
-  title: string;
-  hint?: ReactNode;
-  id?: string;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-1.5">
-      <span className="shrink-0 text-muted-foreground">{icon}</span>
-      <h3 id={id} className="shrink-0 text-[12px] font-semibold text-foreground">
-        {title}
-      </h3>
-      {hint && (
-        <span className="ml-auto min-w-0 truncate pl-2 font-mono text-[10px] text-faint">
-          {hint}
-        </span>
-      )}
-    </div>
   );
 }

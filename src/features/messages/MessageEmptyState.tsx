@@ -11,6 +11,15 @@ export type EmptyAction = {
   title?: string;
 };
 
+export type EmptySpec = {
+  icon: ReactNode;
+  title: string;
+  description: ReactNode;
+  actions?: EmptyAction[];
+  extra?: ReactNode;
+  tone?: "default" | "danger" | "warn";
+};
+
 export function MessageEmptyState({
   icon,
   title,
@@ -18,14 +27,7 @@ export function MessageEmptyState({
   actions,
   extra,
   tone = "default",
-}: {
-  icon: ReactNode;
-  title: string;
-  description: ReactNode;
-  actions?: EmptyAction[];
-  extra?: ReactNode;
-  tone?: "default" | "danger" | "warn";
-}) {
+}: EmptySpec) {
   return (
     <div className="animate-fade-in flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
       <div

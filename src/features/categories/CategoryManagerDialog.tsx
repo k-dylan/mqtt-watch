@@ -20,35 +20,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Hint } from "@/components/simple-tooltip";
 import { useApp } from "@/lib/store";
-import {
-  CATEGORY_COLORS,
-  DEFAULT_CATEGORY_COLOR,
-} from "@/lib/category-colors";
-import { validateTopicFilter } from "@/lib/topic-filter";
+import { CATEGORY_COLORS } from "@/lib/category-colors";
+import { handleRadioGroupKeyDown } from "@/lib/a11y";
 import { cn, generateId } from "@/lib/utils";
-import type { Category } from "@/lib/types";
-
-type FilterRow = { key: string; value: string };
-type Draft = { name: string; color: string; filters: FilterRow[] };
-
-function draftFromCategory(cat: Category | null): Draft {
-  return {
-    name: cat?.name ?? "",
-    color: cat?.color ?? DEFAULT_CATEGORY_COLOR,
-    filters:
-      cat && cat.filters.length > 0
-        ? cat.filters.map((value) => ({ key: generateId("rule"), value }))
-        : [{ key: generateId("rule"), value: "" }],
-  };
-}
-
-function serializeDraft(draft: Draft): string {
-  return JSON.stringify({
-    name: draft.name,
-    color: draft.color.toLowerCase(),
-    filters: draft.filters.map((row) => row.value),
-  });
-}
+import {
+  categoryRuleValues,
+  draftFromCategory,
+  serializeDraft,
+  validateCategoryDraft,
+  type CategoryDraft,
+} from "./category-draft";
 
 export function CategoryManagerDialog({ createNew = false }: { createNew?: boolean }) {
   const categories = useApp((s) => s.categories);
@@ -56,7 +37,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
   const initialTarget: string | "new" =
     createNew || categories.length === 0 ? "new" : categories[0].id;
   const [selectedId, setSelectedId] = useState<string | "new">(initialTarget);
-  const [draft, setDraft] = useState<Draft>(() =>
+  const [draft, setDraft] = useState<CategoryDraft>(() =>
     draftFromCategory(
       initialTarget === "new"
         ? null
@@ -73,27 +54,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
 
   /* ---------- 校验 ---------- */
 
-  const filterErrors = useMemo(() => {
-    const seen = new Set<string>();
-    return draft.filters.map((row) => {
-      const value = row.value.trim();
-      if (value.length === 0) {
-        return attempted ? "请输入 topic 规则" : null;
-      }
-      const formatError = validateTopicFilter(value);
-      if (formatError) return formatError;
-      if (seen.has(value)) return `规则重复：${value}`;
-      seen.add(value);
-      return null;
-    });
-  }, [draft.filters, attempted]);
-
-  const nameError =
-    attempted && draft.name.trim().length === 0 ? "请输入分类名称" : null;
-  const noRulesError =
-    attempted && draft.filters.every((row) => row.value.trim().length === 0)
-      ? "至少添加一条 topic 匹配规则"
-      : null;
+  const validation = useMemo(() => validateCategoryDraft(draft), [draft]);
+  // 名称 / 「至少一条规则」仅在尝试保存后展示；逐行错误（仅非空行）即时反馈。
+  const nameError = attempted ? validation.name : null;
+  const noRulesError = attempted ? validation.rules : null;
+  const filterErrors = validation.ruleErrors;
 
   /* ---------- 切换 / 关闭 ---------- */
 
@@ -165,17 +130,14 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
     setAttempted(true);
     setSubmitError(null);
 
-    const name = draft.name.trim();
-    const filters = draft.filters.map((row) => row.value.trim()).filter(Boolean);
-    const hasError =
-      name.length === 0 ||
-      filters.length === 0 ||
-      filters.some((f) => validateTopicFilter(f) !== null) ||
-      new Set(filters).size !== filters.length;
-    if (hasError) {
+    // 与渲染共用同一份纯函数校验；空行忽略、仅无任何非空规则时给出「至少一条」。
+    const validation = validateCategoryDraft(draft);
+    if (!validation.valid) {
       setSubmitError("请先修正标红的字段，再保存分类。");
       return;
     }
+    const name = draft.name.trim();
+    const filters = categoryRuleValues(draft);
 
     setSubmitting(true);
     const result = await useApp.getState().saveCategory({
@@ -388,10 +350,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                         autoComplete="off"
                         spellCheck={false}
                         aria-invalid={nameError ? true : undefined}
+                        aria-describedby={nameError ? "category-name-error" : undefined}
                         className="mt-1.5"
                       />
                       {nameError && (
-                        <p role="alert" className={fieldErrorClass}>
+                        <p id="category-name-error" role="alert" className={fieldErrorClass}>
                           <AlertTriangle className="mt-[1px] size-3 shrink-0" />
                           {nameError}
                         </p>
@@ -406,6 +369,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                       <div
                         role="radiogroup"
                         aria-label="分类颜色"
+                        onKeyDown={handleRadioGroupKeyDown}
                         className="mt-2 flex flex-wrap items-center gap-2"
                       >
                         {CATEGORY_COLORS.map((color) => {
@@ -456,11 +420,12 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
 
                       <div className="mt-2 space-y-1.5">
                         {draft.filters.map((row, index) => {
-                          const err = filterErrors[index];
+                          const err = filterErrors[row.key] ?? null;
                           return (
                             <div key={row.key}>
                               <div className="flex items-center gap-1.5">
                                 <Input
+                                  id={`category-rule-${row.key}`}
                                   value={row.value}
                                   onChange={(event) =>
                                     updateFilter(row.key, event.target.value)
@@ -472,6 +437,9 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                                   }
                                   aria-label={`匹配规则 ${index + 1}`}
                                   aria-invalid={err ? true : undefined}
+                                  aria-describedby={
+                                    err ? `category-rule-${row.key}-error` : undefined
+                                  }
                                   spellCheck={false}
                                   autoComplete="off"
                                   className={cn(inputClass, "h-8")}
@@ -488,7 +456,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                                 </Hint>
                               </div>
                               {err && (
-                                <p role="alert" className={fieldErrorClass}>
+                                <p
+                                  id={`category-rule-${row.key}-error`}
+                                  role="alert"
+                                  className={fieldErrorClass}
+                                >
                                   <AlertTriangle className="mt-[1px] size-3 shrink-0" />
                                   {err}
                                 </p>
@@ -499,7 +471,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                       </div>
 
                       {noRulesError && (
-                        <p role="alert" className={cn(fieldErrorClass, "mt-2")}>
+                        <p
+                          id="category-rules-error"
+                          role="alert"
+                          className={cn(fieldErrorClass, "mt-2")}
+                        >
                           <AlertTriangle className="mt-[1px] size-3 shrink-0" />
                           {noRulesError}
                         </p>

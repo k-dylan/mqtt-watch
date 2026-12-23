@@ -19,6 +19,7 @@ import {
   connectionHasError,
   effectiveStatus,
   formatNumber,
+  groupConnectionsByRuntime,
   statusLabel,
   STATUS_TEXT_CLASS,
 } from "@/lib/format";
@@ -52,12 +53,9 @@ function ExpandedSidebar() {
   const categories = useApp((s) => s.categories);
   const messageCount = useApp((s) => s.messages.length);
 
-  const connected = connections.filter(
-    (c) => runtimes[c.id]?.status === "connected",
-  ).length;
-  const reconnecting = connections.filter(
-    (c) => runtimes[c.id]?.status === "reconnecting",
-  ).length;
+  const connectionGroups = groupConnectionsByRuntime(connections, runtimes);
+  const connected = connectionGroups.connected.length;
+  const reconnecting = connectionGroups.reconnecting.length;
   const summaryParts = [
     `${connections.length} 个服务`,
     `${connected} 已连接`,

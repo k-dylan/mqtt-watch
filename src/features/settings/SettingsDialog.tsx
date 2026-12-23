@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Loader2, Monitor, Moon, Sun } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogBody,
@@ -14,22 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useApp } from "@/lib/store";
 import { formatNumber } from "@/lib/format";
+import { THEME_OPTIONS } from "@/lib/theme-options";
+import { handleRadioGroupKeyDown } from "@/lib/a11y";
 import { cn } from "@/lib/utils";
 import type { ThemePreference } from "@/lib/types";
 
 const LIMIT_MIN = 1000;
 const LIMIT_MAX = 100000;
 const PRESETS = [5000, 20000, 50000, 100000];
-
-const THEME_OPTIONS: {
-  value: ThemePreference;
-  label: string;
-  icon: typeof Sun;
-}[] = [
-  { value: "system", label: "跟随系统", icon: Monitor },
-  { value: "light", label: "亮色", icon: Sun },
-  { value: "dark", label: "暗色", icon: Moon },
-];
 
 export function SettingsDialog() {
   const preferences = useApp((s) => s.preferences);
@@ -187,6 +179,7 @@ export function SettingsDialog() {
             <div
               role="radiogroup"
               aria-label="外观主题"
+              onKeyDown={handleRadioGroupKeyDown}
               className="mt-3 grid grid-cols-3 gap-2"
             >
               {THEME_OPTIONS.map((option) => {

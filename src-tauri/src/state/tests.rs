@@ -2,123 +2,28 @@
 //! lifecycle guards, buffers, DTO recomputation, preferences, export, state
 //! recovery, stale generations and the reconnect supervisor.
 
-use std::io::Write;
-use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use flate2::write::GzEncoder;
-use flate2::Compression;
 
 use super::*;
 use crate::models::{
-    CategoryMode, ExportFilters, ExportFormat, MqttVersion, ProcessorKind, ProcessorStepInput,
-    SubscriptionInput, ThemePreference, DEFAULT_MESSAGE_LIMIT,
+    CategoryMode, ExportFilters, ExportFormat, MqttVersion, ProcessingStatus, ProcessorKind,
+    ProcessorStepInput, SubscriptionInput, ThemePreference, DEFAULT_MESSAGE_LIMIT,
 };
 use crate::mqtt::INITIAL_BACKOFF_MS;
-use crate::test_utils::{MemoryPasswordStore, RecordingSink, TempDir};
+use crate::test_utils::{
+    edit_input, free_port, gzip, incoming, input, make_state, push, wait_status,
+    MemoryPasswordStore, RecordingSink, TempDir,
+};
 
 type ControlLog = Arc<Mutex<Vec<ControlMessage>>>;
 
 // ---------------------------------------------------------------------------
-// Fixtures
+// Worker helper (needs the private core lock)
 // ---------------------------------------------------------------------------
-
-fn make_state(
-    label: &str,
-) -> (
-    TempDir,
-    AppState,
-    Arc<MemoryPasswordStore>,
-    Arc<RecordingSink>,
-) {
-    let dir = TempDir::new(label);
-    let store = Arc::new(MemoryPasswordStore::new());
-    let sink = Arc::new(RecordingSink::new());
-    let state = AppState::initialize(dir.path().to_path_buf(), store.clone(), sink.clone());
-    (dir, state, store, sink)
-}
-
-fn input(name: &str) -> ConnectionInput {
-    ConnectionInput {
-        id: None,
-        name: name.to_string(),
-        host: "127.0.0.1".to_string(),
-        port: 1883,
-        tls: false,
-        mqtt_version: MqttVersion::V311,
-        client_id: "mqtt-watch-01234567".to_string(),
-        username: String::new(),
-        keep_alive_secs: 60,
-        clean_session: true,
-        auto_reconnect: true,
-        subscriptions: vec![SubscriptionInput {
-            filter: "factory/+/state".to_string(),
-            qos: 1,
-        }],
-        processing_chain: Vec::new(),
-        password: None,
-    }
-}
-
-fn edit_input(record: &ConnectionRecord) -> ConnectionInput {
-    let config = &record.config;
-    ConnectionInput {
-        id: Some(config.id.clone()),
-        name: config.name.clone(),
-        host: config.host.clone(),
-        port: config.port as i64,
-        tls: config.tls,
-        mqtt_version: config.mqtt_version,
-        client_id: config.client_id.clone(),
-        username: config.username.clone(),
-        keep_alive_secs: config.keep_alive_secs as i64,
-        clean_session: config.clean_session,
-        auto_reconnect: config.auto_reconnect,
-        subscriptions: config
-            .subscriptions
-            .iter()
-            .map(|subscription| SubscriptionInput {
-                filter: subscription.filter.clone(),
-                qos: subscription.qos as i64,
-            })
-            .collect(),
-        processing_chain: config
-            .processing_chain
-            .iter()
-            .map(|step| ProcessorStepInput {
-                id: step.id.clone(),
-                kind: step.kind.label().to_string(),
-            })
-            .collect(),
-        password: None,
-    }
-}
-
-fn incoming(topic: &str, payload: &[u8]) -> IncomingMessage {
-    IncomingMessage {
-        received_at: 1_700_000_000_000,
-        topic: topic.to_string(),
-        qos: 0,
-        retain: false,
-        payload: payload.to_vec(),
-    }
-}
-
-fn gzip(data: &[u8]) -> Vec<u8> {
-    let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
-    encoder.write_all(data).unwrap();
-    encoder.finish().unwrap()
-}
-
-fn push(state: &AppState, connection_id: &str, generation: u64, topic: &str, payload: &[u8]) {
-    assert!(
-        state.record_incoming(connection_id, generation, incoming(topic, payload)),
-        "record_incoming rejected for {connection_id} generation {generation}"
-    );
-}
 
 /// Register a live dummy worker for `connection_id` (so the state treats the
 /// connection as active) and return its generation plus a log of the control
@@ -147,54 +52,15 @@ fn mark_active(state: &AppState, connection_id: &str) -> (u64, ControlLog) {
             join,
         },
     );
-    core.statuses.insert(
-        connection_id.to_string(),
-        ConnectionStatusDto {
-            connection_id: connection_id.to_string(),
-            status: ConnectionStatus::Connected,
-            error: None,
-            retry_in_ms: None,
-        },
-    );
+    core.set_status(ConnectionStatusDto::new(
+        connection_id,
+        ConnectionStatus::Connected,
+    ));
     (generation, log)
 }
 
 fn control_messages(log: &ControlLog) -> Vec<ControlMessage> {
     log.lock().unwrap().clone()
-}
-
-fn unused_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
-}
-
-async fn wait_for_status<F>(
-    sink: &RecordingSink,
-    connection_id: &str,
-    predicate: F,
-    timeout: Duration,
-) -> ConnectionStatusDto
-where
-    F: Fn(&ConnectionStatusDto) -> bool,
-{
-    let deadline = tokio::time::Instant::now() + timeout;
-    loop {
-        if let Some(found) = sink
-            .statuses()
-            .into_iter()
-            .rev()
-            .find(|status| status.connection_id == connection_id && predicate(status))
-        {
-            return found;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            panic!(
-                "timed out waiting for status of {connection_id}; got {:?}",
-                sink.statuses()
-            );
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -283,12 +149,9 @@ async fn password_only_lives_in_the_keychain_and_has_password_tracks_it() {
     assert!(!text.contains("hunter2"), "secret leaked into state.json");
     let value: serde_json::Value = serde_json::from_str(&text).unwrap();
     let saved = &value["connections"][0];
-    assert_eq!(saved["hasPassword"], true);
+    assert!(saved["hasPassword"].as_bool().unwrap());
     assert!(saved.as_object().unwrap().get("password").is_none());
-    assert_eq!(
-        state.get_bootstrap().unwrap().connections[0].has_password,
-        true
-    );
+    assert!(state.get_bootstrap().unwrap().connections[0].has_password);
 
     // password: null keeps the existing credential.
     let mut keep = edit_input(&record);
@@ -584,7 +447,8 @@ async fn active_connection_rejects_connection_parameter_changes() {
     let id = saved.config.id.clone();
     mark_active(&state, &id);
 
-    let mutations: Vec<(&str, Box<dyn Fn(&mut ConnectionInput)>)> = vec![
+    type InputMutation = (&'static str, Box<dyn Fn(&mut ConnectionInput)>);
+    let mutations: Vec<InputMutation> = vec![
         (
             "host",
             Box::new(|i: &mut ConnectionInput| i.host = "127.0.0.2".to_string()),
@@ -652,15 +516,10 @@ async fn active_connection_rejects_connection_parameter_changes() {
     {
         let mut core = state.lock_core();
         core.workers.remove(&id);
-        core.statuses.insert(
-            id.clone(),
-            ConnectionStatusDto {
-                connection_id: id.clone(),
-                status: ConnectionStatus::Disconnected,
-                error: None,
-                retry_in_ms: None,
-            },
-        );
+        core.set_status(ConnectionStatusDto::new(
+            &id,
+            ConnectionStatus::Disconnected,
+        ));
     }
     let mut editable = edit_input(&saved);
     editable.host = "127.0.0.2".to_string();
@@ -787,6 +646,46 @@ async fn save_category_validates_and_supports_crud() {
     // Category saves must not emit connection/message events.
     assert!(sink.statuses().is_empty());
     assert!(sink.batches().is_empty());
+}
+
+/// `delete_category` must persist outside the core lock and, if the write
+/// fails, leave both memory and state.json untouched.
+#[cfg(unix)]
+#[tokio::test]
+async fn delete_category_write_failure_leaves_state_and_file_untouched() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (dir, state, _store, _sink) = make_state("delete-category-write-failure");
+    let category = state
+        .save_category(CategoryInput {
+            id: None,
+            name: "告警".to_string(),
+            color: "#ef4444".to_string(),
+            filters: vec!["factory/#".to_string()],
+        })
+        .await
+        .unwrap();
+    let before = std::fs::read(dir.path().join("state.json")).unwrap();
+
+    // Make the data dir read-only so the atomic temp file cannot be created.
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+    let error = state.delete_category(&category.id).await.unwrap_err();
+    // Restore write permission before assertions / temp-dir cleanup.
+    std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(error.contains("写入状态文件失败"), "{error}");
+    // Failure must not pollute in-memory state nor the persisted file.
+    assert_eq!(
+        state.get_bootstrap().unwrap().categories,
+        vec![category.clone()]
+    );
+    assert_eq!(
+        std::fs::read(dir.path().join("state.json")).unwrap(),
+        before
+    );
+    // The category is still deletable once writing works again.
+    state.delete_category(&category.id).await.unwrap();
+    assert!(state.get_bootstrap().unwrap().categories.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -1504,8 +1403,10 @@ async fn semantically_invalid_state_is_rejected_and_preserved() {
 
     // Unsupported version is reported and the file is left alone.
     let dir2 = TempDir::new("invalid-version");
-    let mut persisted = PersistedState::default();
-    persisted.version = 2;
+    let persisted = PersistedState {
+        version: 2,
+        ..PersistedState::default()
+    };
     storage::save_state(dir2.path(), &persisted).unwrap();
     let before2 = std::fs::read(dir2.path().join("state.json")).unwrap();
     let state2 = AppState::initialize(
@@ -1751,8 +1652,8 @@ async fn connect_fails_cleanly_when_saved_password_is_missing_from_keychain() {
 #[tokio::test]
 async fn supervisor_reconnects_refused_ports_and_manual_disconnect_stops_retries() {
     let (_dir, state, _store, sink) = make_state("supervisor-refused");
-    let port_a = unused_port();
-    let port_b = unused_port();
+    let port_a = free_port();
+    let port_b = free_port();
 
     let mut a = input("自动重连");
     a.port = port_a as i64;
@@ -1775,7 +1676,7 @@ async fn supervisor_reconnects_refused_ports_and_manual_disconnect_stops_retries
     assert_eq!(state.lock_core().workers.len(), 2);
 
     // autoReconnect=true: first failure -> reconnecting with 1s backoff + error.
-    let status_a = wait_for_status(
+    let status_a = wait_status(
         &sink,
         &id_a,
         |status| {
@@ -1789,7 +1690,7 @@ async fn supervisor_reconnects_refused_ports_and_manual_disconnect_stops_retries
     assert!(error_a.contains("连接被拒绝"), "{error_a}");
 
     // autoReconnect=false: final failure -> disconnected + error, no retry.
-    let status_b = wait_for_status(
+    let status_b = wait_status(
         &sink,
         &id_b,
         |status| status.status == ConnectionStatus::Disconnected && status.error.is_some(),

@@ -1,10 +1,7 @@
 import {
   ChevronDown,
-  Monitor,
-  Moon,
   Radio,
   Settings,
-  Sun,
 } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { Hint } from "@/components/simple-tooltip";
@@ -18,29 +15,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useApp } from "@/lib/store";
+import { groupConnectionsByRuntime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ThemePreference } from "@/lib/types";
-
-const THEME_OPTIONS: {
-  value: ThemePreference;
-  label: string;
-  icon: typeof Sun;
-}[] = [
-  { value: "system", label: "跟随系统", icon: Monitor },
-  { value: "light", label: "亮色", icon: Sun },
-  { value: "dark", label: "暗色", icon: Moon },
-];
+import { THEME_OPTIONS } from "@/lib/theme-options";
 
 export function AppBar() {
   const connections = useApp((s) => s.connections);
   const runtimes = useApp((s) => s.runtimes);
 
-  const connectedCount = connections.filter(
-    (c) => runtimes[c.id]?.status === "connected",
-  ).length;
-  const reconnectingCount = connections.filter(
-    (c) => runtimes[c.id]?.status === "reconnecting",
-  ).length;
+  const connectionGroups = groupConnectionsByRuntime(connections, runtimes);
+  const connectedCount = connectionGroups.connected.length;
+  const reconnectingCount = connectionGroups.reconnecting.length;
 
   return (
     <header className="appbar-grain flex h-11 shrink-0 items-center gap-2.5 border-b border-border px-3">

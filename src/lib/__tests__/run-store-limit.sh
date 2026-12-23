@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 前端 store「每连接上限裁剪」回归测试（Node 逻辑脚本，不依赖浏览器 / Tauri）。
+# 前端逻辑回归测试（Node 逻辑脚本，不依赖浏览器 / Tauri）。
+# 运行 src/lib/__tests__/*.test.ts：store 上限裁剪、快照竞态 / 事件合并、分类校验等。
 # 用法：bash src/lib/__tests__/run-store-limit.sh
 set -euo pipefail
 
@@ -12,12 +13,21 @@ if [ -z "${ESB:-}" ] || [ ! -x "$ESB" ]; then
   exit 1
 fi
 
-OUT="$(mktemp -t mqtt-watch-store-limit-XXXXXX.cjs)"
-trap 'rm -f "$OUT"' EXIT
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/mqtt-watch-tests-XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
-"$ESB" "$ROOT/src/lib/__tests__/store-limit.test.ts" \
-  --bundle --platform=node --format=cjs \
-  --alias:@="$ROOT/src" \
-  --outfile="$OUT" --log-level=error
+status=0
+for TEST in "$ROOT"/src/lib/__tests__/*.test.ts; do
+  NAME="$(basename "$TEST" .test.ts)"
+  echo ""
+  echo "════════ $NAME ════════"
+  "$ESB" "$TEST" \
+    --bundle --platform=node --format=cjs \
+    --alias:@="$ROOT/src" \
+    --outfile="$TMP_DIR/$NAME.cjs" --log-level=error
+  if ! node "$TMP_DIR/$NAME.cjs"; then
+    status=1
+  fi
+done
 
-node "$OUT"
+exit "$status"

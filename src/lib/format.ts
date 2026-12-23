@@ -90,6 +90,38 @@ export function statusLabel(runtime: ConnectionRuntime | undefined): string {
   return STATUS_LABELS[eff];
 }
 
+export type ConnectionGroups<T extends { id: string }> = {
+  connected: T[];
+  connecting: T[];
+  reconnecting: T[];
+  disconnected: T[];
+};
+
+/**
+ * 按运行时原始状态分组（与后端 status 字段一致；带 error 的 disconnected 仍归入 disconnected，
+ * 是否「连接失败」用 effectiveStatus 另行判断）。应用栏 / 侧栏 / 报文区的连接计数共用这一份。
+ */
+export function groupConnectionsByRuntime<T extends { id: string }>(
+  connections: T[],
+  runtimes: Record<string, ConnectionRuntime>,
+): ConnectionGroups<T> {
+  const groups: ConnectionGroups<T> = {
+    connected: [],
+    connecting: [],
+    reconnecting: [],
+    disconnected: [],
+  };
+  for (const connection of connections) {
+    const status = runtimes[connection.id]?.status;
+    if (status === "connected" || status === "connecting" || status === "reconnecting") {
+      groups[status].push(connection);
+    } else {
+      groups.disconnected.push(connection);
+    }
+  }
+  return groups;
+}
+
 export const STATUS_TEXT_CLASS: Record<EffectiveStatus, string> = {
   connected: "text-[var(--status-connected)]",
   connecting: "text-[var(--status-connecting)]",

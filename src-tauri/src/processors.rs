@@ -16,6 +16,11 @@ use flate2::read::MultiGzDecoder;
 
 use crate::models::{ProcessorKind, ProcessorStep, ProcessorStepInput};
 
+/// Upper bound for one gzip step's decompressed output. gzip data is tiny for
+/// highly compressible payloads, so an unbounded decoder is a zip-bomb / OOM
+/// hazard; 32 MiB leaves ample room for real payloads while staying bounded.
+pub const MAX_GZIP_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+
 /// Result of running the whole chain over one payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProcessingOutcome {
@@ -120,13 +125,26 @@ pub fn run_chain(chain: &[ProcessorStep], payload: &[u8]) -> ProcessingOutcome {
 }
 
 fn decode_gzip(input: &[u8]) -> Result<Vec<u8>, String> {
+    decode_gzip_with_limit(input, MAX_GZIP_OUTPUT_BYTES)
+}
+
+/// Decompress gzip with an output cap. Reads at most `limit + 1` bytes so an
+/// over-limit stream is rejected without allocating without bound. A result of
+/// exactly `limit` bytes is accepted; `limit + 1` is an error.
+fn decode_gzip_with_limit(input: &[u8], limit: usize) -> Result<Vec<u8>, String> {
     // `MultiGzDecoder` handles both single-member gzip and concatenated
     // multiple gzip members (a valid gzip container).
-    let mut decoder = MultiGzDecoder::new(input);
+    let mut decoder = MultiGzDecoder::new(input).take((limit as u64).saturating_add(1));
     let mut output = Vec::new();
     decoder
         .read_to_end(&mut output)
         .map_err(|error| format!("gzip 解压失败：{error}"))?;
+    if output.len() > limit {
+        return Err(format!(
+            "gzip 解压输出超过上限（{limit} 字节，约 {} MiB），已拒绝，避免解压炸弹占用过多内存",
+            limit / (1024 * 1024)
+        ));
+    }
     Ok(output)
 }
 
@@ -225,7 +243,7 @@ fn decode_hex(input: &[u8]) -> Result<Vec<u8>, String> {
             &cleaned[..]
         };
 
-    if digits.len() % 2 != 0 {
+    if !digits.len().is_multiple_of(2) {
         return Err(format!(
             "十六进制字符数为奇数（{} 位），必须为偶数位",
             digits.len()
@@ -437,6 +455,46 @@ mod tests {
                 assert!(message.starts_with("第 2 步 base64"), "{message}");
                 assert!(message.contains("步骤 id：second"), "{message}");
                 assert!(message.contains("第 1 个字符"), "{message}");
+            }
+            other => panic!("expected error, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn gzip_output_limit_accepts_exact_limit_and_rejects_one_byte_more() {
+        let payload = gzip(b"0123456789");
+
+        // Exactly at the limit is accepted.
+        let outcome = decode_gzip_with_limit(&payload, 10).unwrap();
+        assert_eq!(outcome, b"0123456789");
+
+        // One byte over the limit is rejected; nothing beyond limit+1 is read.
+        let message = decode_gzip_with_limit(&payload, 9).unwrap_err();
+        assert!(message.contains("超过上限"), "{message}");
+        assert!(message.contains("9 字节"), "{message}");
+
+        // An empty gzip stream fits a zero-byte limit.
+        let empty = gzip(b"");
+        assert_eq!(decode_gzip_with_limit(&empty, 0).unwrap(), Vec::<u8>::new());
+
+        // Corruption is still reported as a gzip failure, not as an over-limit.
+        let message = decode_gzip_with_limit(b"not gzip", 10).unwrap_err();
+        assert!(message.contains("gzip 解压失败"), "{message}");
+    }
+
+    #[test]
+    fn gzip_step_rejects_a_zip_bomb_with_step_information() {
+        // 33 MiB of zeros compresses to a few dozen KiB but would exceed the
+        // 32 MiB output cap; verify run_chain surfaces the failing step and
+        // that the default cap is actually enforced.
+        let bomb = gzip(&vec![0u8; MAX_GZIP_OUTPUT_BYTES + 1]);
+        assert!(bomb.len() < 200 * 1024, "test payload should stay small");
+        let chain = [step("boom", ProcessorKind::Gzip)];
+        match run_chain(&chain, &bomb) {
+            ProcessingOutcome::Error(message) => {
+                assert!(message.starts_with("第 1 步 gzip"), "{message}");
+                assert!(message.contains("步骤 id：boom"), "{message}");
+                assert!(message.contains("超过上限"), "{message}");
             }
             other => panic!("expected error, got {other:?}"),
         }

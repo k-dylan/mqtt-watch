@@ -10,14 +10,6 @@ export type FilterState = {
   keyword: string;
 };
 
-export const EMPTY_FILTERS: FilterState = {
-  connectionFilter: null,
-  topicFilter: null,
-  categoryMode: "all",
-  categoryIds: [],
-  keyword: "",
-};
-
 /**
  * 连接、topic、分类、关键字之间为 AND；多个自定义分类取并集。
  * 排序保持入参顺序（报文按 id 升序）。

@@ -236,6 +236,54 @@ struct ExportJsonMessage {
     processed_payload_base64: Option<String>,
 }
 
+/// Processing fields of one export row, resolved with the rules shared by the
+/// JSON and CSV writers: only `ok` rows expose processed values (bytes, text if
+/// valid UTF-8, base64); only `error` rows expose an error message; `original`
+/// exposes neither.
+struct ResolvedProcessing<'a> {
+    status: &'static str,
+    error: Option<&'a str>,
+    processed: Option<&'a [u8]>,
+}
+
+impl<'a> ResolvedProcessing<'a> {
+    fn from_row(row: &'a ExportRow) -> Self {
+        let processed = if row.processing_status == ProcessingStatus::Ok {
+            row.processed_payload.as_deref()
+        } else {
+            None
+        };
+        let error = if row.processing_status == ProcessingStatus::Error {
+            row.processing_error.as_deref()
+        } else {
+            None
+        };
+        let status = match row.processing_status {
+            ProcessingStatus::Original => "original",
+            ProcessingStatus::Ok => "ok",
+            ProcessingStatus::Error => "error",
+        };
+        Self {
+            status,
+            error,
+            processed,
+        }
+    }
+
+    fn processed_bytes(&self) -> Option<usize> {
+        self.processed.map(<[u8]>::len)
+    }
+
+    fn processed_text(&self) -> Option<&'a str> {
+        self.processed
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+    }
+
+    fn processed_base64(&self) -> Option<String> {
+        self.processed.map(|bytes| STANDARD.encode(bytes))
+    }
+}
+
 fn build_json_export(
     rows: &[ExportRow],
     filters: &ExportFilters,
@@ -244,21 +292,7 @@ fn build_json_export(
     let mut messages = Vec::with_capacity(rows.len());
     for row in rows {
         let payload_text = std::str::from_utf8(&row.payload).ok().map(str::to_owned);
-
-        let succeeded = row.processing_status == ProcessingStatus::Ok;
-        let processed = if succeeded {
-            row.processed_payload.as_deref()
-        } else {
-            None
-        };
-        let processing_error = if row.processing_status == ProcessingStatus::Error {
-            row.processing_error.clone()
-        } else {
-            None
-        };
-        let processed_payload_text = processed
-            .and_then(|bytes| std::str::from_utf8(bytes).ok())
-            .map(str::to_owned);
+        let processing = ResolvedProcessing::from_row(row);
 
         messages.push(ExportJsonMessage {
             sequence: row.sequence,
@@ -272,10 +306,10 @@ fn build_json_export(
             payload_base64: STANDARD.encode(&row.payload),
             payload_text,
             processing_status: row.processing_status,
-            processing_error,
-            processed_payload_bytes: processed.map(|bytes| bytes.len()),
-            processed_payload_text,
-            processed_payload_base64: processed.map(|bytes| STANDARD.encode(bytes)),
+            processing_error: processing.error.map(str::to_owned),
+            processed_payload_bytes: processing.processed_bytes(),
+            processed_payload_text: processing.processed_text().map(str::to_owned),
+            processed_payload_base64: processing.processed_base64(),
         });
     }
 
@@ -314,30 +348,13 @@ fn build_csv_export(rows: &[ExportRow]) -> Vec<u8> {
         let received_at = format_local_iso(row.received_at_ms);
         let payload_text = std::str::from_utf8(&row.payload).unwrap_or("");
         let payload_base64 = STANDARD.encode(&row.payload);
-        let processing_status = match row.processing_status {
-            ProcessingStatus::Original => "original",
-            ProcessingStatus::Ok => "ok",
-            ProcessingStatus::Error => "error",
-        };
-        let processing_error = if row.processing_status == ProcessingStatus::Error {
-            row.processing_error.as_deref().unwrap_or("")
-        } else {
-            ""
-        };
-        let processed = if row.processing_status == ProcessingStatus::Ok {
-            row.processed_payload.as_deref()
-        } else {
-            None
-        };
-        let processed_bytes = processed
-            .map(|bytes| bytes.len().to_string())
+        let processing = ResolvedProcessing::from_row(row);
+        let processed_bytes = processing
+            .processed_bytes()
+            .map(|bytes| bytes.to_string())
             .unwrap_or_default();
-        let processed_text = processed
-            .and_then(|bytes| std::str::from_utf8(bytes).ok())
-            .unwrap_or("");
-        let processed_base64 = processed
-            .map(|bytes| STANDARD.encode(bytes))
-            .unwrap_or_default();
+        let processed_text = processing.processed_text().unwrap_or("");
+        let processed_base64 = processing.processed_base64().unwrap_or_default();
         let qos = row.qos.to_string();
         let retain = if row.retain { "true" } else { "false" };
 
@@ -349,8 +366,8 @@ fn build_csv_export(rows: &[ExportRow]) -> Vec<u8> {
             retain,
             payload_text,
             &payload_base64,
-            processing_status,
-            processing_error,
+            processing.status,
+            processing.error.unwrap_or(""),
             &processed_bytes,
             processed_text,
             &processed_base64,
@@ -440,15 +457,13 @@ mod tests {
         }
     }
 
+    /// Base row: original processing, no error, no processed payload.
     fn row(
         sequence: u64,
         connection_id: &str,
         connection_name: &str,
         topic: &str,
         payload: &[u8],
-        processing_status: ProcessingStatus,
-        processing_error: Option<&str>,
-        processed_payload: Option<&[u8]>,
     ) -> ExportRow {
         ExportRow {
             sequence,
@@ -459,9 +474,23 @@ mod tests {
             qos: 1,
             retain: true,
             payload: payload.to_vec(),
-            processing_status,
-            processing_error: processing_error.map(str::to_string),
+            processing_status: ProcessingStatus::Original,
+            processing_error: None,
+            processed_payload: None,
+        }
+    }
+
+    fn with_processing(
+        row: ExportRow,
+        status: ProcessingStatus,
+        error: Option<&str>,
+        processed_payload: Option<&[u8]>,
+    ) -> ExportRow {
+        ExportRow {
+            processing_status: status,
+            processing_error: error.map(str::to_string),
             processed_payload: processed_payload.map(|bytes| bytes.to_vec()),
+            ..row
         }
     }
 
@@ -570,26 +599,15 @@ mod tests {
                 "本地, \"测试\"",
                 "工厂/线1/告警",
                 "你好, \"世界\"\n第二行".as_bytes(),
-                ProcessingStatus::Original,
-                None,
-                None,
             ),
-            row(
-                9,
-                "conn-2",
-                "binary",
-                "a,b\"c",
-                &[0x00, 0xFF, 0xFE, 0x80],
+            with_processing(
+                row(9, "conn-2", "binary", "a,b\"c", &[0x00, 0xFF, 0xFE, 0x80]),
                 ProcessingStatus::Ok,
                 None,
                 Some("处理,结果".as_bytes()),
             ),
-            row(
-                10,
-                "conn-1",
-                "本地, \"测试\"",
-                "x",
-                "原文".as_bytes(),
+            with_processing(
+                row(10, "conn-1", "本地, \"测试\"", "x", "原文".as_bytes()),
                 ProcessingStatus::Error,
                 Some(
                     "第 2 步 base64（步骤 id：s2）处理失败：第 1 个字符 '!' 不是合法的 Base64 字符",
@@ -645,10 +663,7 @@ mod tests {
         assert_eq!(m0["topic"], "工厂/线1/告警");
         assert_eq!(m0["qos"], 1);
         assert_eq!(m0["retain"], true);
-        assert_eq!(
-            m0["payloadBytes"],
-            "你好, \"世界\"\n第二行".as_bytes().len()
-        );
+        assert_eq!(m0["payloadBytes"], "你好, \"世界\"\n第二行".len());
         assert_eq!(
             STANDARD
                 .decode(m0["payloadBase64"].as_str().unwrap())
@@ -683,7 +698,7 @@ mod tests {
         );
         assert!(m1.get("payloadText").is_none());
         assert_eq!(m1["processingStatus"], "ok");
-        assert_eq!(m1["processedPayloadBytes"], "处理,结果".as_bytes().len());
+        assert_eq!(m1["processedPayloadBytes"], "处理,结果".len());
         assert_eq!(m1["processedPayloadText"], "处理,结果");
         assert_eq!(
             STANDARD
@@ -714,16 +729,7 @@ mod tests {
     #[test]
     fn json_export_keeps_binary_payload_base64_complete() {
         let payload: Vec<u8> = (0u8..=255u8).collect();
-        let rows = vec![row(
-            1,
-            "c",
-            "c",
-            "bin/#",
-            &payload,
-            ProcessingStatus::Original,
-            None,
-            None,
-        )];
+        let rows = vec![row(1, "c", "c", "bin/#", &payload)];
         let bytes = build_export_bytes(
             ExportFormat::Json,
             &rows,
@@ -793,26 +799,15 @@ mod tests {
                 "本地, \"测试\"",
                 "工厂/线1/告警",
                 "你好, \"世界\"\n第二行".as_bytes(),
-                ProcessingStatus::Original,
-                None,
-                None,
             ),
-            row(
-                9,
-                "conn-2",
-                "binary",
-                "a,b\"c",
-                &[0x00, 0xFF, 0xFE, 0x80],
+            with_processing(
+                row(9, "conn-2", "binary", "a,b\"c", &[0x00, 0xFF, 0xFE, 0x80]),
                 ProcessingStatus::Ok,
                 None,
                 Some("处理,结果".as_bytes()),
             ),
-            row(
-                10,
-                "conn-1",
-                "本地, \"测试\"",
-                "x",
-                "原文".as_bytes(),
+            with_processing(
+                row(10, "conn-1", "本地, \"测试\"", "x", "原文".as_bytes()),
                 ProcessingStatus::Error,
                 Some("第 2 步 base64 处理失败：第 1 个字符 '!' 不是合法的 Base64 字符"),
                 None,
@@ -878,7 +873,7 @@ mod tests {
         );
         assert_eq!(r1[7], "ok");
         assert_eq!(r1[8], "");
-        assert_eq!(r1[9], "处理,结果".as_bytes().len().to_string());
+        assert_eq!(r1[9], "处理,结果".len().to_string());
         assert_eq!(r1[10], "处理,结果");
         assert_eq!(STANDARD.decode(&r1[11]).unwrap(), "处理,结果".as_bytes());
 
@@ -895,16 +890,7 @@ mod tests {
     #[test]
     fn csv_export_preserves_all_binary_bytes_through_base64() {
         let payload: Vec<u8> = (0u8..=255u8).collect();
-        let rows = vec![row(
-            1,
-            "c",
-            "c",
-            "bin/#",
-            &payload,
-            ProcessingStatus::Original,
-            None,
-            None,
-        )];
+        let rows = vec![row(1, "c", "c", "bin/#", &payload)];
         let bytes = build_export_bytes(
             ExportFormat::Csv,
             &rows,
@@ -921,16 +907,7 @@ mod tests {
 
     #[test]
     fn csv_escapes_quotes_and_leading_trailing_spaces_are_preserved() {
-        let rows = vec![row(
-            1,
-            "c",
-            "  spaced  ",
-            "t",
-            b"leading space",
-            ProcessingStatus::Original,
-            None,
-            None,
-        )];
+        let rows = vec![row(1, "c", "  spaced  ", "t", b"leading space")];
         let bytes = build_export_bytes(
             ExportFormat::Csv,
             &rows,

@@ -33,41 +33,14 @@ pub struct StoredMessage {
     pub processing_cache: Option<ProcessingCache>,
 }
 
-#[allow(dead_code)]
-impl StoredMessage {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        id: u64,
-        connection_id: impl Into<String>,
-        received_at: i64,
-        topic: impl Into<String>,
-        qos: u8,
-        retain: bool,
-        payload: impl Into<Vec<u8>>,
-    ) -> Self {
-        Self {
-            id,
-            connection_id: connection_id.into(),
-            received_at,
-            topic: topic.into(),
-            qos,
-            retain,
-            payload: payload.into(),
-            processing_cache: None,
-        }
-    }
-}
-
 /// Bounded FIFO buffer for a single connection. Pushing beyond `limit` (or
 /// lowering `limit`) evicts only the oldest entries.
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct MessageBuffer {
     messages: VecDeque<StoredMessage>,
     limit: usize,
 }
 
-#[allow(dead_code)]
 impl MessageBuffer {
     pub fn new(limit: usize) -> Self {
         Self {
@@ -76,50 +49,33 @@ impl MessageBuffer {
         }
     }
 
-    pub fn limit(&self) -> usize {
-        self.limit
-    }
-
-    pub fn len(&self) -> usize {
-        self.messages.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.messages.is_empty()
-    }
-
     /// Change the capacity; immediately evicts the oldest entries if the new
-    /// limit is smaller than the current length. Returns the evicted count.
-    pub fn set_limit(&mut self, limit: usize) -> usize {
+    /// limit is smaller than the current length.
+    pub fn set_limit(&mut self, limit: usize) {
         self.limit = limit;
-        let mut evicted = 0;
         while self.messages.len() > self.limit {
             self.messages.pop_front();
-            evicted += 1;
         }
-        evicted
     }
 
-    /// Append a message, evicting oldest entries beyond the limit. Returns the
-    /// number of evicted messages (0 or 1 for normal limits).
-    pub fn push(&mut self, message: StoredMessage) -> usize {
+    /// Append a message, evicting oldest entries beyond the limit.
+    pub fn push(&mut self, message: StoredMessage) {
         self.messages.push_back(message);
-        let mut evicted = 0;
         while self.messages.len() > self.limit {
             self.messages.pop_front();
-            evicted += 1;
         }
-        evicted
-    }
-
-    pub fn get(&self, id: u64) -> Option<&StoredMessage> {
-        let index = self.index_of(id)?;
-        self.messages.get(index)
     }
 
     pub fn get_mut(&mut self, id: u64) -> Option<&mut StoredMessage> {
         let index = self.index_of(id)?;
         self.messages.get_mut(index)
+    }
+
+    /// Read-only lookup; only tests need it today (production mutates in place).
+    #[cfg(test)]
+    pub fn get(&self, id: u64) -> Option<&StoredMessage> {
+        let index = self.index_of(id)?;
+        self.messages.get(index)
     }
 
     fn index_of(&self, id: u64) -> Option<usize> {
@@ -144,11 +100,25 @@ impl MessageBuffer {
         self.messages.iter_mut()
     }
 
-    /// Remove every message; returns how many were removed.
-    pub fn clear(&mut self) -> usize {
-        let count = self.messages.len();
+    /// Remove every message.
+    pub fn clear(&mut self) {
         self.messages.clear();
-        count
+    }
+
+    // The accessors below are only used by unit tests.
+    #[cfg(test)]
+    pub fn limit(&self) -> usize {
+        self.limit
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.messages.len()
+    }
+
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.messages.is_empty()
     }
 }
 
@@ -157,15 +127,16 @@ mod tests {
     use super::*;
 
     fn msg(id: u64, payload: &str) -> StoredMessage {
-        StoredMessage::new(
+        StoredMessage {
             id,
-            "conn-1",
-            1_700_000_000_000 + id as i64,
-            "t",
-            0,
-            false,
-            payload,
-        )
+            connection_id: "conn-1".to_string(),
+            received_at: 1_700_000_000_000 + id as i64,
+            topic: "t".to_string(),
+            qos: 0,
+            retain: false,
+            payload: payload.as_bytes().to_vec(),
+            processing_cache: None,
+        }
     }
 
     #[test]
@@ -190,10 +161,10 @@ mod tests {
         for id in 1..=6 {
             buf.push(msg(id, "x"));
         }
-        assert_eq!(buf.set_limit(2), 4);
+        buf.set_limit(2);
         let ids: Vec<u64> = buf.iter().map(|m| m.id).collect();
         assert_eq!(ids, vec![5, 6]);
-        assert_eq!(buf.set_limit(100), 0);
+        buf.set_limit(100);
         assert_eq!(buf.len(), 2);
         assert_eq!(buf.limit(), 100);
     }
@@ -204,7 +175,7 @@ mod tests {
         for id in 1..=3 {
             buf.push(msg(id, "x"));
         }
-        assert_eq!(buf.clear(), 3);
+        buf.clear();
         assert!(buf.is_empty());
         assert_eq!(buf.len(), 0);
         assert!(buf.get(1).is_none());
@@ -233,7 +204,7 @@ mod tests {
     #[test]
     fn zero_limit_keeps_nothing() {
         let mut buf = MessageBuffer::new(0);
-        assert_eq!(buf.push(msg(1, "x")), 1);
+        buf.push(msg(1, "x"));
         assert!(buf.is_empty());
     }
 }

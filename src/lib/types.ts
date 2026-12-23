@@ -88,12 +88,10 @@ export type Bootstrap = {
   statuses: ConnectionStatusDto[];
 };
 
-export type ExportCategoryMode = "all" | "uncategorized" | "custom";
-
 export type ExportFilters = {
   connectionId: string | null;
   connectionName: string | null;
-  categoryMode: ExportCategoryMode;
+  categoryMode: CategoryMode;
   categoryIds: string[];
   categoryNames: string[];
   topic: string | null;

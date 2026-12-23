@@ -1,6 +1,10 @@
 //! Application state: the single source of truth for connections, runtime
 //! status, categories, preferences, processing chains and message buffers.
 //!
+//! This module owns `AppState`'s lifecycle, locking and command orchestration.
+//! Pure input/state validation lives in [`validation`]; DTO/export-row builders
+//! (processing cache + category decoration) live in [`dto`].
+//!
 //! Locking model:
 //! * `ops_lock` (async) serializes every operation that mutates state.json or
 //!   the connection lifecycle (save/delete connection or category, preferences,
@@ -12,26 +16,31 @@
 //! * Message-batch events are emitted by the single batch flusher task
 //!   (`mqtt::spawn_batch_flusher`), outside the lock.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use tokio::sync::oneshot;
 
-use crate::buffer::{MessageBuffer, ProcessingCache, StoredMessage};
+use crate::buffer::{MessageBuffer, StoredMessage};
 use crate::categories;
 use crate::models::{
-    Bootstrap, Category, CategoryInput, ConnectionConfig, ConnectionInput, ConnectionRecord,
-    ConnectionStatus, ConnectionStatusDto, ExportRequest, IncomingMessage, MessageDto,
-    PersistedState, Preferences, ProcessingStatus, ProcessorStep, Subscription, MAX_MESSAGE_LIMIT,
-    MIN_MESSAGE_LIMIT, STATE_VERSION,
+    Bootstrap, Category, CategoryInput, ConnectionInput, ConnectionRecord, ConnectionStatus,
+    ConnectionStatusDto, ExportRequest, IncomingMessage, MessageDto, PersistedState, Preferences,
+    Subscription, STATE_VERSION,
 };
 use crate::mqtt::{ControlMessage, WorkerHandle};
-use crate::processors::{self, ProcessingOutcome};
 use crate::storage::{self, ExportRow, PasswordStore};
+
+mod dto;
+mod validation;
+
+use dto::{build_export_row, build_message_dto};
+use validation::{
+    immutable_changes, normalize_connection_input, validate_persisted_state, validate_preferences,
+    PasswordAction,
+};
 
 /// Event sink abstraction so `AppState` can be unit-tested without a Tauri
 /// runtime. The real implementation (`commands::TauriEventSink`) emits Tauri
@@ -137,12 +146,7 @@ impl Core {
             self.buffers.insert(id.clone(), MessageBuffer::new(limit));
             self.statuses.insert(
                 id.clone(),
-                ConnectionStatusDto {
-                    connection_id: id.clone(),
-                    status: ConnectionStatus::Disconnected,
-                    error: None,
-                    retry_in_ms: None,
-                },
+                ConnectionStatusDto::new(&id, ConnectionStatus::Disconnected),
             );
             self.generations.insert(id, 0);
         }
@@ -152,11 +156,8 @@ impl Core {
         self.statuses
             .get(connection_id)
             .cloned()
-            .unwrap_or(ConnectionStatusDto {
-                connection_id: connection_id.to_string(),
-                status: ConnectionStatus::Disconnected,
-                error: None,
-                retry_in_ms: None,
+            .unwrap_or_else(|| {
+                ConnectionStatusDto::new(connection_id, ConnectionStatus::Disconnected)
             })
     }
 
@@ -177,6 +178,33 @@ impl Core {
             .or_insert(0);
         *entry += 1;
         *entry
+    }
+
+    /// Snapshot of the persisted document (`state.json` shape) from memory.
+    fn persisted(&self) -> PersistedState {
+        PersistedState {
+            version: STATE_VERSION,
+            connections: self.connections.clone(),
+            categories: self.categories.clone(),
+            preferences: self.preferences.clone(),
+        }
+    }
+
+    /// Replace a connection's runtime status and return the DTO. This only
+    /// updates the status dictionary; the caller decides whether to emit it.
+    fn set_status(&mut self, dto: ConnectionStatusDto) -> ConnectionStatusDto {
+        self.statuses.insert(dto.connection_id.clone(), dto.clone());
+        dto
+    }
+
+    /// True when `generation` is the live worker generation of an existing
+    /// connection. Guards every worker-originated status/message write.
+    fn is_current(&self, connection_id: &str, generation: u64) -> bool {
+        self.generations.get(connection_id) == Some(&generation)
+            && self
+                .connections
+                .iter()
+                .any(|record| record.config.id == connection_id)
     }
 }
 
@@ -359,17 +387,12 @@ impl AppState {
         let new_record = ConnectionRecord::new(new_config.clone(), new_has_password);
         let persisted = {
             let core = self.lock_core();
-            let mut connections = core.connections.clone();
+            let mut persisted = core.persisted();
             match existing_idx {
-                Some(index) => connections[index] = new_record.clone(),
-                None => connections.push(new_record.clone()),
+                Some(index) => persisted.connections[index] = new_record.clone(),
+                None => persisted.connections.push(new_record.clone()),
             }
-            PersistedState {
-                version: STATE_VERSION,
-                connections,
-                categories: core.categories.clone(),
-                preferences: core.preferences.clone(),
-            }
+            persisted
         };
 
         if let Err(error) = storage::save_state(&self.inner.data_dir, &persisted) {
@@ -396,15 +419,10 @@ impl AppState {
                     core.buffers
                         .entry(id.clone())
                         .or_insert_with(|| MessageBuffer::new(limit));
-                    core.statuses.insert(
-                        id.clone(),
-                        ConnectionStatusDto {
-                            connection_id: id.clone(),
-                            status: ConnectionStatus::Disconnected,
-                            error: None,
-                            retry_in_ms: None,
-                        },
-                    );
+                    core.set_status(ConnectionStatusDto::new(
+                        &id,
+                        ConnectionStatus::Disconnected,
+                    ));
                     core.generations.insert(id.clone(), 0);
                 }
             }
@@ -434,14 +452,9 @@ impl AppState {
                 .iter()
                 .position(|record| record.config.id == id)
                 .ok_or_else(|| format!("连接不存在：{id}"))?;
-            let mut connections = core.connections.clone();
-            connections.remove(index);
-            PersistedState {
-                version: STATE_VERSION,
-                connections,
-                categories: core.categories.clone(),
-                preferences: core.preferences.clone(),
-            }
+            let mut persisted = core.persisted();
+            persisted.connections.remove(index);
+            persisted
         };
 
         // Persist first: a failed write leaves the in-memory connection intact.
@@ -497,13 +510,7 @@ impl AppState {
             let record = core.connections[index].clone();
             let old_worker = core.workers.remove(id);
             let generation = core.bump_generation(id);
-            let dto = ConnectionStatusDto {
-                connection_id: id.to_string(),
-                status: ConnectionStatus::Connecting,
-                error: None,
-                retry_in_ms: None,
-            };
-            core.statuses.insert(id.to_string(), dto.clone());
+            let dto = core.set_status(ConnectionStatusDto::new(id, ConnectionStatus::Connecting));
             self.inner.sink.connection_status(dto);
             (old_worker, generation, record.config, record.has_password)
         };
@@ -574,13 +581,7 @@ impl AppState {
                 || current.status != ConnectionStatus::Disconnected
                 || current.error.is_some()
                 || current.retry_in_ms.is_some();
-            let dto = ConnectionStatusDto {
-                connection_id: id.to_string(),
-                status: ConnectionStatus::Disconnected,
-                error: None,
-                retry_in_ms: None,
-            };
-            core.statuses.insert(id.to_string(), dto.clone());
+            let dto = core.set_status(ConnectionStatusDto::new(id, ConnectionStatus::Disconnected));
             if changed {
                 self.inner.sink.connection_status(dto);
             }
@@ -615,19 +616,12 @@ impl AppState {
 
     fn fail_connecting(&self, id: &str, generation: u64, message: &str) {
         let mut core = self.lock_core();
-        if core.generations.get(id) != Some(&generation) {
+        if !core.is_current(id, generation) {
             return;
         }
-        if !core.connections.iter().any(|record| record.config.id == id) {
-            return;
-        }
-        let dto = ConnectionStatusDto {
-            connection_id: id.to_string(),
-            status: ConnectionStatus::Disconnected,
-            error: Some(message.to_string()),
-            retry_in_ms: None,
-        };
-        core.statuses.insert(id.to_string(), dto.clone());
+        let dto = core.set_status(
+            ConnectionStatusDto::new(id, ConnectionStatus::Disconnected).with_error(message),
+        );
         self.inner.sink.connection_status(dto);
     }
 
@@ -642,7 +636,7 @@ impl AppState {
         generation: u64,
     ) -> Option<Vec<Subscription>> {
         let core = self.lock_core();
-        if core.generations.get(connection_id) != Some(&generation) {
+        if !core.is_current(connection_id, generation) {
             return None;
         }
         core.connections
@@ -655,7 +649,7 @@ impl AppState {
     /// subscriptions to subscribe to. Returns `None` if this worker is stale.
     pub fn on_connected(&self, connection_id: &str, generation: u64) -> Option<Vec<Subscription>> {
         let mut core = self.lock_core();
-        if core.generations.get(connection_id) != Some(&generation) {
+        if !core.is_current(connection_id, generation) {
             return None;
         }
         let subscriptions = core
@@ -665,13 +659,10 @@ impl AppState {
             .config
             .subscriptions
             .clone();
-        let dto = ConnectionStatusDto {
-            connection_id: connection_id.to_string(),
-            status: ConnectionStatus::Connected,
-            error: None,
-            retry_in_ms: None,
-        };
-        core.statuses.insert(connection_id.to_string(), dto.clone());
+        let dto = core.set_status(ConnectionStatusDto::new(
+            connection_id,
+            ConnectionStatus::Connected,
+        ));
         self.inner.sink.connection_status(dto);
         Some(subscriptions)
     }
@@ -686,23 +677,14 @@ impl AppState {
         retry_in_ms: Option<u64>,
     ) -> bool {
         let mut core = self.lock_core();
-        if core.generations.get(connection_id) != Some(&generation) {
+        if !core.is_current(connection_id, generation) {
             return false;
         }
-        if !core
-            .connections
-            .iter()
-            .any(|record| record.config.id == connection_id)
-        {
-            return false;
-        }
-        let dto = ConnectionStatusDto {
-            connection_id: connection_id.to_string(),
-            status: ConnectionStatus::Reconnecting,
-            error: Some(error.to_string()),
-            retry_in_ms,
-        };
-        core.statuses.insert(connection_id.to_string(), dto.clone());
+        let dto = core.set_status(
+            ConnectionStatusDto::new(connection_id, ConnectionStatus::Reconnecting)
+                .with_error(error)
+                .with_retry(retry_in_ms),
+        );
         self.inner.sink.connection_status(dto);
         true
     }
@@ -712,7 +694,7 @@ impl AppState {
     /// slot. A stale generation (manual disconnect/delete/reconnect) is a no-op.
     pub fn worker_exited(&self, connection_id: &str, generation: u64, error: Option<String>) {
         let mut core = self.lock_core();
-        if core.generations.get(connection_id) != Some(&generation) {
+        if !core.is_current(connection_id, generation) {
             return;
         }
         let is_own_handle = core
@@ -723,20 +705,9 @@ impl AppState {
         if is_own_handle {
             core.workers.remove(connection_id);
         }
-        if !core
-            .connections
-            .iter()
-            .any(|record| record.config.id == connection_id)
-        {
-            return;
-        }
-        let dto = ConnectionStatusDto {
-            connection_id: connection_id.to_string(),
-            status: ConnectionStatus::Disconnected,
-            error,
-            retry_in_ms: None,
-        };
-        core.statuses.insert(connection_id.to_string(), dto.clone());
+        let mut dto = ConnectionStatusDto::new(connection_id, ConnectionStatus::Disconnected);
+        dto.error = error;
+        let dto = core.set_status(dto);
         self.inner.sink.connection_status(dto);
     }
 
@@ -748,14 +719,7 @@ impl AppState {
         error: &str,
     ) -> bool {
         let core = self.lock_core();
-        if core.generations.get(connection_id) != Some(&generation) {
-            return false;
-        }
-        if !core
-            .connections
-            .iter()
-            .any(|record| record.config.id == connection_id)
-        {
+        if !core.is_current(connection_id, generation) {
             return false;
         }
         self.inner
@@ -774,17 +738,7 @@ impl AppState {
         incoming: IncomingMessage,
     ) -> bool {
         let mut core = self.lock_core();
-        if core.load_error.is_some() {
-            return false;
-        }
-        if core.generations.get(connection_id) != Some(&generation) {
-            return false;
-        }
-        if !core
-            .connections
-            .iter()
-            .any(|record| record.config.id == connection_id)
-        {
+        if core.load_error.is_some() || !core.is_current(connection_id, generation) {
             return false;
         }
         if !core.buffers.contains_key(connection_id) {
@@ -827,33 +781,26 @@ impl AppState {
             ..
         } = &mut *core;
 
+        // `Some(id)` selects one connection, `None` selects all; the decoration
+        // loop is shared so both paths always use the same DTO rules.
+        let targets: Vec<&ConnectionRecord> = match connection_id {
+            Some(cid) => connections
+                .iter()
+                .filter(|record| record.config.id == cid)
+                .collect(),
+            None => connections.iter().collect(),
+        };
         let mut dtos: Vec<MessageDto> = Vec::new();
-        match connection_id {
-            Some(cid) => {
-                if let Some(record) = connections.iter().find(|record| record.config.id == cid) {
-                    if let Some(buffer) = buffers.get_mut(cid) {
-                        for stored in buffer.iter_mut() {
-                            dtos.push(build_message_dto(
-                                stored,
-                                &record.config.processing_chain,
-                                categories,
-                            ));
-                        }
-                    }
-                }
-            }
-            None => {
-                for record in connections.iter() {
-                    if let Some(buffer) = buffers.get_mut(&record.config.id) {
-                        for stored in buffer.iter_mut() {
-                            dtos.push(build_message_dto(
-                                stored,
-                                &record.config.processing_chain,
-                                categories,
-                            ));
-                        }
-                    }
-                }
+        for record in targets {
+            let Some(buffer) = buffers.get_mut(&record.config.id) else {
+                continue;
+            };
+            for stored in buffer.iter_mut() {
+                dtos.push(build_message_dto(
+                    stored,
+                    &record.config.processing_chain,
+                    categories,
+                ));
             }
         }
         dtos.sort_by_key(|dto| dto.id);
@@ -933,6 +880,7 @@ impl AppState {
 
     pub async fn save_category(&self, input: CategoryInput) -> Result<Category, String> {
         let _guard = self.inner.ops_lock.lock().await;
+        ensure_loaded(&self.lock_core())?;
 
         let name = input.name.trim();
         if name.is_empty() {
@@ -944,7 +892,7 @@ impl AppState {
                 .map_err(|error| format!("第 {} 条 topic 规则不合法：{error}", index + 1))?;
         }
 
-        let (existing_idx, mut categories_vec, persisted_base) = {
+        let (existing_idx, mut categories_vec, mut persisted) = {
             let core = self.lock_core();
             ensure_loaded(&core)?;
             let existing_idx = input.id.as_deref().and_then(|id| {
@@ -952,11 +900,7 @@ impl AppState {
                     .iter()
                     .position(|category| category.id == id)
             });
-            (
-                existing_idx,
-                core.categories.clone(),
-                (core.connections.clone(), core.preferences.clone()),
-            )
+            (existing_idx, core.categories.clone(), core.persisted())
         };
 
         let id = match existing_idx {
@@ -974,12 +918,7 @@ impl AppState {
             None => categories_vec.push(category.clone()),
         }
 
-        let persisted = PersistedState {
-            version: STATE_VERSION,
-            connections: persisted_base.0,
-            categories: categories_vec.clone(),
-            preferences: persisted_base.1,
-        };
+        persisted.categories = categories_vec.clone();
         storage::save_state(&self.inner.data_dir, &persisted)?;
 
         {
@@ -992,7 +931,10 @@ impl AppState {
     pub async fn delete_category(&self, id: &str) -> Result<(), String> {
         let _guard = self.inner.ops_lock.lock().await;
 
-        let categories_vec = {
+        // Two-phase like `save_category`: prepare the candidate under the core
+        // lock, release it, do the slow fsync/rename with the lock released so
+        // workers can keep receiving/flushing messages, then commit briefly.
+        let (categories_vec, persisted) = {
             let core = self.lock_core();
             ensure_loaded(&core)?;
             let index = core
@@ -1002,15 +944,12 @@ impl AppState {
                 .ok_or_else(|| format!("分类不存在：{id}"))?;
             let mut categories_vec = core.categories.clone();
             categories_vec.remove(index);
-            let persisted = PersistedState {
-                version: STATE_VERSION,
-                connections: core.connections.clone(),
-                categories: categories_vec.clone(),
-                preferences: core.preferences.clone(),
-            };
-            storage::save_state(&self.inner.data_dir, &persisted)?;
-            categories_vec
+            let mut persisted = core.persisted();
+            persisted.categories = categories_vec.clone();
+            (categories_vec, persisted)
         };
+
+        storage::save_state(&self.inner.data_dir, &persisted)?;
 
         {
             let mut core = self.lock_core();
@@ -1028,17 +967,15 @@ impl AppState {
         preferences: Preferences,
     ) -> Result<Preferences, String> {
         let _guard = self.inner.ops_lock.lock().await;
+        ensure_loaded(&self.lock_core())?;
 
         validate_preferences(&preferences)?;
         let persisted = {
             let core = self.lock_core();
             ensure_loaded(&core)?;
-            PersistedState {
-                version: STATE_VERSION,
-                connections: core.connections.clone(),
-                categories: core.categories.clone(),
-                preferences: preferences.clone(),
-            }
+            let mut persisted = core.persisted();
+            persisted.preferences = preferences.clone();
+            persisted
         };
         // Persist before applying: a failed write leaves memory and buffers as-is.
         storage::save_state(&self.inner.data_dir, &persisted)?;
@@ -1061,6 +998,8 @@ impl AppState {
     /// Export exactly the given message ids, in the given order, using their
     /// full raw payloads from the buffer plus the current processing chain.
     pub fn export_messages(&self, request: ExportRequest) -> Result<(), String> {
+        ensure_loaded(&self.lock_core())?;
+
         if request.message_ids.is_empty() {
             return Err("当前筛选结果为空，没有可导出的报文".to_string());
         }
@@ -1120,22 +1059,11 @@ impl AppState {
                 let Some(stored) = buffer.get_mut(*id) else {
                     continue;
                 };
-                let outcome = outcome_for(stored, &record.config.processing_chain);
-                let (processing_status, processing_error, processed_payload) =
-                    split_outcome(outcome);
-                rows.push(ExportRow {
-                    sequence: stored.id,
-                    received_at_ms: stored.received_at,
-                    connection_id: stored.connection_id.clone(),
-                    connection_name: record.config.name.clone(),
-                    topic: stored.topic.clone(),
-                    qos: stored.qos,
-                    retain: stored.retain,
-                    payload: stored.payload.clone(),
-                    processing_status,
-                    processing_error,
-                    processed_payload,
-                });
+                rows.push(build_export_row(
+                    stored,
+                    &record.config.name,
+                    &record.config.processing_chain,
+                ));
             }
             rows
         };
@@ -1144,295 +1072,6 @@ impl AppState {
         let bytes =
             storage::build_export_bytes(request.format, &rows, &request.filters, exported_at_ms)?;
         storage::write_export_file(&request.path, &bytes)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Validation / normalization helpers
-// ---------------------------------------------------------------------------
-
-enum PasswordAction {
-    Keep,
-    Clear,
-    Set(String),
-}
-
-struct NormalizedConnectionInput {
-    config: ConnectionConfig,
-    password: Option<String>,
-}
-
-fn normalize_connection_input(
-    input: &ConnectionInput,
-    id: String,
-) -> Result<NormalizedConnectionInput, String> {
-    let name = input.name.trim();
-    if name.is_empty() {
-        return Err("服务名称不能为空".to_string());
-    }
-    let host = input.host.trim();
-    if host.is_empty() {
-        return Err("host 不能为空".to_string());
-    }
-    let client_id = input.client_id.trim();
-    if client_id.is_empty() {
-        return Err("Client ID 不能为空".to_string());
-    }
-    if !(1..=65_535).contains(&input.port) {
-        return Err(format!(
-            "端口必须是 1–65535 之间的整数（当前：{}）",
-            input.port
-        ));
-    }
-    if !(0..=65_535).contains(&input.keep_alive_secs) {
-        return Err(format!(
-            "Keep Alive 必须是 0–65535 之间的整数（当前：{}）",
-            input.keep_alive_secs
-        ));
-    }
-
-    let mut subscriptions: Vec<Subscription> = Vec::with_capacity(input.subscriptions.len());
-    let mut seen_filters: HashSet<&str> = HashSet::new();
-    for (index, subscription) in input.subscriptions.iter().enumerate() {
-        let position = index + 1;
-        if !(0..=2).contains(&subscription.qos) {
-            return Err(format!(
-                "第 {position} 个订阅的 QoS 必须为 0、1 或 2（当前：{}）",
-                subscription.qos
-            ));
-        }
-        categories::validate_filter(&subscription.filter)
-            .map_err(|error| format!("第 {position} 个订阅的 filter 不合法：{error}"))?;
-        if !seen_filters.insert(subscription.filter.as_str()) {
-            return Err(format!(
-                "订阅 filter 重复：{}（同一条连接内不允许重复 filter）",
-                subscription.filter
-            ));
-        }
-        subscriptions.push(Subscription {
-            filter: subscription.filter.clone(),
-            qos: subscription.qos as u8,
-        });
-    }
-
-    let processing_chain = processors::normalize_chain(&input.processing_chain)?;
-
-    Ok(NormalizedConnectionInput {
-        config: ConnectionConfig {
-            id,
-            name: name.to_string(),
-            host: host.to_string(),
-            port: input.port as u16,
-            tls: input.tls,
-            mqtt_version: input.mqtt_version,
-            client_id: client_id.to_string(),
-            username: input.username.clone(),
-            keep_alive_secs: input.keep_alive_secs as u16,
-            clean_session: input.clean_session,
-            auto_reconnect: input.auto_reconnect,
-            subscriptions,
-            processing_chain,
-        },
-        password: input.password.clone(),
-    })
-}
-
-/// Connection parameters that may not change while a connection is active.
-fn immutable_changes(old: &ConnectionConfig, new: &ConnectionConfig) -> Vec<&'static str> {
-    let mut changed = Vec::new();
-    if old.host != new.host {
-        changed.push("host");
-    }
-    if old.port != new.port {
-        changed.push("端口");
-    }
-    if old.tls != new.tls {
-        changed.push("TLS");
-    }
-    if old.mqtt_version != new.mqtt_version {
-        changed.push("MQTT 版本");
-    }
-    if old.client_id != new.client_id {
-        changed.push("Client ID");
-    }
-    if old.username != new.username {
-        changed.push("用户名");
-    }
-    if old.keep_alive_secs != new.keep_alive_secs {
-        changed.push("Keep Alive");
-    }
-    if old.clean_session != new.clean_session {
-        changed.push("Clean Session");
-    }
-    if old.auto_reconnect != new.auto_reconnect {
-        changed.push("自动重连");
-    }
-    changed
-}
-
-fn validate_preferences(preferences: &Preferences) -> Result<(), String> {
-    let limit = preferences.message_limit_per_connection;
-    if !(MIN_MESSAGE_LIMIT..=MAX_MESSAGE_LIMIT).contains(&limit) {
-        return Err(format!(
-            "每连接报文上限必须在 {MIN_MESSAGE_LIMIT}–{MAX_MESSAGE_LIMIT} 之间（当前：{limit}）"
-        ));
-    }
-    Ok(())
-}
-
-/// Validate the whole state loaded from disk. Any semantic problem is treated
-/// as a load failure so the original file is preserved for manual repair.
-fn validate_persisted_state(state: &PersistedState) -> Result<(), String> {
-    if state.version != STATE_VERSION {
-        return Err(format!(
-            "不支持的 version：{}（当前仅支持 version {STATE_VERSION}）",
-            state.version
-        ));
-    }
-    validate_preferences(&state.preferences)
-        .map_err(|error| format!("preferences 不合法：{error}"))?;
-
-    let mut connection_ids: HashSet<&str> = HashSet::new();
-    for (index, record) in state.connections.iter().enumerate() {
-        let config = &record.config;
-        let label = if config.name.trim().is_empty() {
-            format!("第 {} 个连接", index + 1)
-        } else {
-            format!("连接「{}」", config.name.trim())
-        };
-        if config.id.trim().is_empty() {
-            return Err(format!("{label} 缺少 id"));
-        }
-        if !connection_ids.insert(config.id.as_str()) {
-            return Err(format!("连接 id 重复：{}", config.id));
-        }
-        if config.name.trim().is_empty() {
-            return Err(format!("{label} 的名称不能为空"));
-        }
-        if config.host.trim().is_empty() {
-            return Err(format!("{label} 的 host 不能为空"));
-        }
-        if config.client_id.trim().is_empty() {
-            return Err(format!("{label} 的 Client ID 不能为空"));
-        }
-        if config.port == 0 {
-            return Err(format!("{label} 的端口必须在 1–65535 之间"));
-        }
-        validate_subscriptions(&config.subscriptions)
-            .map_err(|error| format!("{label}：{error}"))?;
-        processors::validate_chain(&config.processing_chain)
-            .map_err(|error| format!("{label}：{error}"))?;
-    }
-
-    let mut category_ids: HashSet<&str> = HashSet::new();
-    for (index, category) in state.categories.iter().enumerate() {
-        let label = if category.name.trim().is_empty() {
-            format!("第 {} 个分类", index + 1)
-        } else {
-            format!("分类「{}」", category.name.trim())
-        };
-        if category.id.trim().is_empty() {
-            return Err(format!("{label} 缺少 id"));
-        }
-        if !category_ids.insert(category.id.as_str()) {
-            return Err(format!("分类 id 重复：{}", category.id));
-        }
-        if category.name.trim().is_empty() {
-            return Err(format!("{label} 的名称不能为空"));
-        }
-        categories::validate_color(&category.color).map_err(|error| format!("{label}：{error}"))?;
-        for (rule_index, filter) in category.filters.iter().enumerate() {
-            categories::validate_filter(filter).map_err(|error| {
-                format!(
-                    "{label} 的第 {} 条 topic 规则不合法：{error}",
-                    rule_index + 1
-                )
-            })?;
-        }
-    }
-    Ok(())
-}
-
-fn validate_subscriptions(subscriptions: &[Subscription]) -> Result<(), String> {
-    let mut seen: HashSet<&str> = HashSet::new();
-    for (index, subscription) in subscriptions.iter().enumerate() {
-        let position = index + 1;
-        if subscription.qos > 2 {
-            return Err(format!(
-                "第 {position} 个订阅的 QoS 必须为 0、1 或 2（当前：{}）",
-                subscription.qos
-            ));
-        }
-        categories::validate_filter(&subscription.filter)
-            .map_err(|error| format!("第 {position} 个订阅的 filter 不合法：{error}"))?;
-        if !seen.insert(subscription.filter.as_str()) {
-            return Err(format!(
-                "订阅 filter 重复：{}（同一条连接内不允许重复 filter）",
-                subscription.filter
-            ));
-        }
-    }
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// DTO builders
-// ---------------------------------------------------------------------------
-
-/// Run (or reuse the cached result of) the connection's processing chain for
-/// one stored message. The cache is keyed by the chain signature, so changing
-/// the chain invalidates it for every buffered message.
-fn outcome_for(stored: &mut StoredMessage, chain: &[ProcessorStep]) -> ProcessingOutcome {
-    if chain.is_empty() {
-        return ProcessingOutcome::Original;
-    }
-    let signature = processors::chain_signature(chain);
-    if let Some(cache) = &stored.processing_cache {
-        if cache.signature == signature {
-            return cache.outcome.clone();
-        }
-    }
-    let outcome = processors::run_chain(chain, &stored.payload);
-    stored.processing_cache = Some(ProcessingCache {
-        signature,
-        outcome: outcome.clone(),
-    });
-    outcome
-}
-
-fn split_outcome(
-    outcome: ProcessingOutcome,
-) -> (ProcessingStatus, Option<String>, Option<Vec<u8>>) {
-    match outcome {
-        ProcessingOutcome::Original => (ProcessingStatus::Original, None, None),
-        ProcessingOutcome::Ok(bytes) => (ProcessingStatus::Ok, None, Some(bytes)),
-        ProcessingOutcome::Error(error) => (ProcessingStatus::Error, Some(error), None),
-    }
-}
-
-fn build_message_dto(
-    stored: &mut StoredMessage,
-    chain: &[ProcessorStep],
-    categories: &[Category],
-) -> MessageDto {
-    let outcome = outcome_for(stored, chain);
-    let (processing_status, processing_error, processed_payload) = split_outcome(outcome);
-    MessageDto {
-        id: stored.id,
-        connection_id: stored.connection_id.clone(),
-        received_at: stored.received_at,
-        topic: stored.topic.clone(),
-        qos: stored.qos,
-        retain: stored.retain,
-        payload_base64: STANDARD.encode(&stored.payload),
-        payload_bytes: stored.payload.len(),
-        category_ids: categories::resolve_category_ids(&stored.topic, categories),
-        processing_status,
-        processed_payload_base64: processed_payload
-            .as_ref()
-            .map(|bytes| STANDARD.encode(bytes)),
-        processed_payload_bytes: processed_payload.as_ref().map(Vec::len),
-        processing_error,
     }
 }
 

@@ -2,7 +2,6 @@ import type {
   ConnectionInput,
   ConnectionRecord,
   MqttVersion,
-  ProcessorKind,
   ProcessorStep,
   Subscription,
 } from "@/lib/types";
@@ -27,20 +26,6 @@ export type ConnectionFormValues = {
   subscriptions: SubscriptionRow[];
   processingChain: ProcessorStep[];
 };
-
-export const PROCESSOR_OPTIONS: {
-  kind: ProcessorKind;
-  label: string;
-  description: string;
-}[] = [
-  { kind: "gzip", label: "gzip 解压", description: "解压 gzip 容器格式的数据" },
-  { kind: "base64", label: "Base64 解码", description: "兼容标准 / URL-safe 与省略填充" },
-  { kind: "hex", label: "HEX 转字节", description: "去掉空白与可选 0x 前缀后转字节" },
-];
-
-export function processorLabel(kind: ProcessorKind): string {
-  return PROCESSOR_OPTIONS.find((o) => o.kind === kind)?.label ?? kind;
-}
 
 /** 新建服务的默认表单值。 */
 export function createEmptyConnectionForm(): ConnectionFormValues {
@@ -229,4 +214,56 @@ export function endpointSummary(host: string, port: string | number, tls: boolea
   const h = host.trim() || "host";
   const p = String(port).trim() || (tls ? "8883" : "1883");
   return `${tls ? "mqtts" : "mqtt"}://${h}:${p}`;
+}
+
+export type PasswordFieldDescription = { placeholder: string; hint: string };
+
+/**
+ * 密码输入框的占位符与说明文案。
+ * 锁定 / 已保存 / 清除已保存密码 / 填写新密码 的组合原先散落成多层嵌套三元，统一收敛于此。
+ */
+export function describePasswordField(input: {
+  locked: boolean;
+  hasPassword: boolean;
+  password: string;
+  clearPassword: boolean;
+}): PasswordFieldDescription {
+  const { locked, hasPassword, password, clearPassword } = input;
+
+  if (locked) {
+    return {
+      placeholder: hasPassword ? "已保存（已锁定）" : "未设置密码",
+      hint: hasPassword
+        ? "连接参数已锁定：已保存的密码保持不变，断开连接后才可修改。"
+        : "连接参数已锁定：断开连接后才可设置密码。",
+    };
+  }
+  if (hasPassword) {
+    if (clearPassword) {
+      return {
+        placeholder: "保存后将清除已保存密码",
+        hint: "保存后将清除已保存的密码；若同时填写新密码，则改为更新密码。",
+      };
+    }
+    if (password.length > 0) {
+      return {
+        placeholder: "已保存 · 留空保持不变",
+        hint: "保存后将用新密码替换已保存的密码（保存到 macOS 钥匙串）。",
+      };
+    }
+    return {
+      placeholder: "已保存 · 留空保持不变",
+      hint: "已在 macOS 钥匙串中保存密码；留空保持不变，填写则更新。",
+    };
+  }
+  if (password.length > 0) {
+    return {
+      placeholder: "未设置密码",
+      hint: "密码将保存到 macOS 钥匙串，不会写入 state.json。",
+    };
+  }
+  return {
+    placeholder: "未设置密码",
+    hint: "未保存密码。密码保存在 macOS 钥匙串，不会写入 state.json。",
+  };
 }

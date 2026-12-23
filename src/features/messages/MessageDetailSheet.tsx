@@ -20,21 +20,15 @@ import { copyWithToast } from "@/lib/clipboard";
 import { getPayloadView } from "@/lib/payload";
 import { formatBytes, formatDateTime, formatNumber } from "@/lib/format";
 import { withAlpha } from "@/lib/category-colors";
+import { processorLabel } from "@/lib/processor-options";
 import { cn } from "@/lib/utils";
 import type {
   Category,
   MessageDto,
   PayloadSource,
   PayloadViewKind,
-  ProcessorKind,
 } from "@/lib/types";
 import { JsonCode } from "./JsonCode";
-
-const PROC_LABEL: Record<ProcessorKind, string> = {
-  gzip: "gzip 解压",
-  base64: "Base64 解码",
-  hex: "HEX 转字节",
-};
 
 const QOS_TEXT: Record<0 | 1 | 2, string> = {
   0: "最多一次",
@@ -121,7 +115,7 @@ function DetailBody({ message }: { message: MessageDto }) {
   const connection = connections.find((c) => c.id === message.connectionId);
   const connectionName = connection?.name || message.connectionId;
   const chain = connection?.processingChain ?? [];
-  const chainText = chain.map((step) => PROC_LABEL[step.kind]).join(" → ");
+  const chainText = chain.map((step) => processorLabel(step.kind)).join(" → ");
   const cats = message.categoryIds
     .map((id) => categories.find((c) => c.id === id))
     .filter((c): c is Category => Boolean(c));

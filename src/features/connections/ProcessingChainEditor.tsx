@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn, generateId } from "@/lib/utils";
 import type { ProcessorKind, ProcessorStep } from "@/lib/types";
-import { PROCESSOR_OPTIONS, processorLabel } from "./connection-form";
+import { PROCESSOR_OPTIONS, processorLabel } from "@/lib/processor-options";
 
 /**
  * 处理链编辑：gzip / base64 / hex 的添加、上移、下移、删除。

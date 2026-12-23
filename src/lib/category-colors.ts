@@ -27,9 +27,3 @@ export function withAlpha(color: string, alphaHex: string): string {
   if (!isHexColor(color)) return `rgba(13, 148, 136, 0.12)`;
   return `${color}${alphaHex}`;
 }
-
-/** 分类小圆点颜色；对未知颜色回退到中性灰。 */
-export function safeCategoryColor(color: string | undefined | null): string {
-  if (color && isHexColor(color)) return color;
-  return "#64748b";
-}

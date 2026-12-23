@@ -19,6 +19,19 @@ import type {
 } from "./types";
 import { errorMessage } from "./utils";
 import { defaultRuntime } from "./format";
+import {
+  PausedTracker,
+  SnapshotCoordinator,
+  mergeSnapshot,
+  selectionPatch,
+  trimMessagesByLimit,
+  type SnapshotMode,
+  type SnapshotResult,
+} from "./message-sync";
+
+// 既有测试 / 性能脚本从 store 引入裁剪函数；实现已移到 message-sync。
+export { trimMessagesByLimit } from "./message-sync";
+export type { SnapshotResult } from "./message-sync";
 
 /* ------------------------------------------------------------------ */
 /* 类型                                                                */
@@ -39,8 +52,6 @@ export type ConfirmOptions = {
   destructive?: boolean;
   onConfirm: () => void | Promise<void>;
 };
-
-export type SnapshotResult = "ok" | "error" | "superseded";
 
 type AppState = {
   phase: "loading" | "ready" | "error";
@@ -80,7 +91,7 @@ type AppActions = {
   initApp: () => Promise<void>;
   retryBoot: () => Promise<void>;
   retryMessages: () => Promise<void>;
-  refreshMessages: (mode?: "initial" | "background") => Promise<SnapshotResult>;
+  refreshMessages: (mode?: SnapshotMode) => Promise<SnapshotResult>;
   ingestBatch: (messages: MessageDto[]) => void;
 
   pauseFeed: () => void;
@@ -125,34 +136,26 @@ type AppActions = {
 export type AppStore = AppState & AppActions;
 
 /* ------------------------------------------------------------------ */
-/* 模块级非响应式状态（事件合并 / 快照竞态 / 暂停计数）                  */
+/* 模块级非响应式状态（同步协调器 / 暂停簿记 / 监听与引导）             */
 /* ------------------------------------------------------------------ */
 
 let bootPromise: Promise<void> | null = null;
 let listenerPromise: Promise<void> | null = null;
 let pendingStatusOverrides: Map<string, ConnectionStatusDto> | null = null;
 
-/** 每次成功吸收事件（按帧合并后）自增；用于快照与事件合并。 */
-let messageEpoch = 0;
-/** 最近吸收的批次；快照请求期间到达的批次据此补齐。 */
-let eventLog: { epoch: number; messages: MessageDto[] }[] = [];
-/** 暂停期间已见过的新报文 id，用于「暂停期间 N 条」去重计数。 */
-let pausedSeenIds = new Set<number>();
-/** 暂停期间按连接累计的「暂停后收到的新报文数」，用于按每连接上限饱和计数。 */
-let pausedNewByConnection = new Map<string, number>();
+/** 快照同步：单飞串行 + 局部事件捕获（实现见 message-sync.ts）。 */
+let snapshotSync!: SnapshotCoordinator;
+/** 暂停期间的新报文 / 可恢复计数簿记。 */
+const pausedTracker = new PausedTracker();
 /** rAF 合并的事件队列。 */
 let pendingBatch: MessageDto[] = [];
 let batchFrame: number | null = null;
-/** 仅最新一次快照请求生效。 */
-let snapshotSeq = 0;
 
 function resetModuleState(): void {
-  messageEpoch = 0;
-  eventLog = [];
-  resetPausedTracking();
   pendingBatch = [];
   batchFrame = null;
-  snapshotSeq = 0;
+  pausedTracker.reset();
+  snapshotSync.reset();
   pendingStatusOverrides = null;
 }
 
@@ -169,118 +172,6 @@ function omitKey<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record };
   delete next[key];
   return next;
-}
-
-/** 快照做底；请求期间到达的事件只补快照里没有的 id（快照对同 id 更新）。 */
-function mergeSnapshot(snapshot: MessageDto[], after: MessageDto[]): MessageDto[] {
-  const merged = snapshot.slice();
-  const ids = new Set<number>(snapshot.map((m) => m.id));
-  for (const msg of after) {
-    if (!ids.has(msg.id)) {
-      ids.add(msg.id);
-      merged.push(msg);
-    }
-  }
-  merged.sort((a, b) => a.id - b.id);
-  return merged;
-}
-
-function pushEventLog(messages: MessageDto[]): void {
-  messageEpoch += 1;
-  eventLog.push({ epoch: messageEpoch, messages });
-  if (eventLog.length > 400) eventLog.splice(0, eventLog.length - 400);
-}
-
-function resetPausedTracking(): void {
-  pausedSeenIds = new Set();
-  pausedNewByConnection = new Map();
-}
-
-/**
- * 暂停期间收到、且仍能被后端缓冲保留（恢复后可补齐）的新报文数。
- * 每连接最多 min(收到数, 每连接上限)：既不会超过上限，也不会漏掉会被恢复的新报文。
- */
-function pausedRetainedCount(limit: number): number {
-  let total = 0;
-  for (const count of pausedNewByConnection.values()) {
-    total += Math.min(count, limit);
-  }
-  return total;
-}
-
-function countMessagesByConnection(messages: MessageDto[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const message of messages) {
-    counts.set(message.connectionId, (counts.get(message.connectionId) ?? 0) + 1);
-  }
-  return counts;
-}
-
-/**
- * 每连接上限裁剪：每个 connectionId 只保留 id 最大的 `limit` 条，保持全局 id 升序。
- * 输入必须已按 id 升序（store 的 messages 不变式）。
- * 未超限时原样返回同一个数组（调用方可用引用比较判断是否发生了裁剪）。
- */
-export function trimMessagesByLimit(
-  messages: MessageDto[],
-  limit: number,
-): MessageDto[] {
-  if (messages.length === 0) return messages;
-  const counts = countMessagesByConnection(messages);
-  let overflow = 0;
-  for (const count of counts.values()) {
-    if (count > limit) overflow += count - limit;
-  }
-  if (overflow === 0) return messages;
-
-  const drop = new Map<string, number>();
-  for (const [connectionId, count] of counts) {
-    if (count > limit) drop.set(connectionId, count - limit);
-  }
-  const kept: MessageDto[] = [];
-  for (const message of messages) {
-    const remaining = drop.get(message.connectionId) ?? 0;
-    if (remaining > 0) {
-      drop.set(message.connectionId, remaining - 1);
-    } else {
-      kept.push(message);
-    }
-  }
-  return kept;
-}
-
-/** 在按 id 升序的 messages 中二分查找某条报文是否仍在缓冲内。 */
-function hasMessageId(messages: MessageDto[], id: number): boolean {
-  let lo = 0;
-  let hi = messages.length - 1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1;
-    const midId = messages[mid].id;
-    if (midId === id) return true;
-    if (midId < id) lo = mid + 1;
-    else hi = mid - 1;
-  }
-  return false;
-}
-
-/**
- * messages 被裁剪/替换后同步维护选中态：
- * 选中的报文已不在缓冲内（被上限淘汰 / 被清空）→ 清空选择并关闭详情。
- */
-function selectionPatch(
-  state: Pick<AppState, "selectedMessageId" | "detailOpen">,
-  messages: MessageDto[],
-): Pick<AppState, "selectedMessageId" | "detailOpen"> {
-  if (state.selectedMessageId === null) {
-    return { selectedMessageId: null, detailOpen: false };
-  }
-  if (hasMessageId(messages, state.selectedMessageId)) {
-    return {
-      selectedMessageId: state.selectedMessageId,
-      detailOpen: state.detailOpen,
-    };
-  }
-  return { selectedMessageId: null, detailOpen: false };
 }
 
 /* ------------------------------------------------------------------ */
@@ -459,114 +350,26 @@ export const useApp = create<AppStore>()((set, get) => ({
   /* ------------------------------ 报文同步 ------------------------------ */
 
   refreshMessages: async (mode = "background") => {
-    const seq = ++snapshotSeq;
-    const startEpoch = messageEpoch;
-    if (mode === "initial") {
-      set({ messagesStatus: "loading", messagesError: null });
-    } else {
-      set({ syncing: true });
-    }
-    try {
-      const snapshot = await api.getMessages(null);
-      if (seq !== snapshotSeq) return "superseded";
-      const state = get();
-      const after = eventLog
-        .filter((entry) => entry.epoch > startEpoch)
-        .flatMap((entry) => entry.messages);
-      const limit = state.preferences.messageLimitPerConnection;
-      // 快照已由后端按上限裁剪，但请求期间到达的事件可能把它重新顶超 → 合并后再按上限裁一次。
-      const merged = trimMessagesByLimit(mergeSnapshot(snapshot, after), limit);
-
-      if (state.paused) {
-        // 暂停期间仍维持冻结视图：先按上限裁剪整个合并结果（与后端最终缓冲一致），
-        // 再取 ≤ 冻结水位的部分；超过水位的新报文只计入「暂停期间 N 条」。
-        const newSeen = new Set<number>();
-        const newByConnection = new Map<string, number>();
-        for (const msg of merged) {
-          if (msg.id > state.pausedAtId) {
-            newSeen.add(msg.id);
-            newByConnection.set(
-              msg.connectionId,
-              (newByConnection.get(msg.connectionId) ?? 0) + 1,
-            );
-          }
-        }
-        pausedSeenIds = newSeen;
-        pausedNewByConnection = newByConnection;
-        const frozen = merged.filter((m) => m.id <= state.pausedAtId);
-        set({
-          messages: frozen,
-          pausedCount: pausedRetainedCount(limit),
-          ...selectionPatch(state, frozen),
-          syncing: false,
-          resuming: false,
-          messagesStatus: "ready",
-          messagesError: null,
-        });
-      } else {
-        resetPausedTracking();
-        set({
-          messages: merged,
-          pausedCount: 0,
-          ...selectionPatch(state, merged),
-          syncing: false,
-          resuming: false,
-          messagesStatus: "ready",
-          messagesError: null,
-        });
-      }
-      return "ok";
-    } catch (err) {
-      if (seq !== snapshotSeq) return "superseded";
-      const message = errorMessage(err);
-      const state = get();
-      set({
-        syncing: false,
-        resuming: false,
-        messagesError: message,
-        messagesStatus:
-          mode === "initial"
-            ? "error"
-            : state.messagesStatus === "loading"
-              ? "error"
-              : state.messagesStatus,
-      });
-      if (mode !== "initial") {
-        toast.error("同步报文失败", { description: message });
-      }
-      return "error";
-    }
+    if (mode === "initial") set({ messagesStatus: "loading", messagesError: null });
+    return snapshotSync.refresh(mode);
   },
 
   retryMessages: async () => {
-    set({ messagesStatus: "loading", messagesError: null });
     await get().refreshMessages("initial");
   },
 
   /** 事件批次入口：按 rAF 合并后统一追加 / 计数；暂停时只计数不追加。 */
   ingestBatch: (incoming) => {
     if (!incoming || incoming.length === 0) return;
-    pushEventLog(incoming);
+    // 在飞快照会局部收集事件并在合并时补齐；没有在飞快照时无需记录（后端快照已包含）。
+    snapshotSync.recordEventBatch(incoming);
 
     const state = get();
     const limit = state.preferences.messageLimitPerConnection;
     if (state.paused) {
-      let changed = false;
-      for (const msg of incoming) {
-        if (msg.id > state.pausedAtId && !pausedSeenIds.has(msg.id)) {
-          pausedSeenIds.add(msg.id);
-          pausedNewByConnection.set(
-            msg.connectionId,
-            (pausedNewByConnection.get(msg.connectionId) ?? 0) + 1,
-          );
-          changed = true;
-        }
-      }
-      if (changed) {
-        // 超出每连接上限的新报文会被后端淘汰，不能计入可恢复的「暂停期间 N 条」。
-        const count = pausedRetainedCount(limit);
-        if (count !== state.pausedCount) set({ pausedCount: count });
-      }
+      // 暂停期间只计数不追加；按每连接上限饱和，超出上限的新报文后端会淘汰、恢复后不会出现。
+      const count = pausedTracker.noteEvents(incoming, state.pausedAtId, limit);
+      if (count !== state.pausedCount) set({ pausedCount: count });
       return;
     }
 
@@ -608,46 +411,15 @@ export const useApp = create<AppStore>()((set, get) => ({
     if (state.paused || state.messagesStatus !== "ready") return;
     const lastId =
       state.messages.length > 0 ? state.messages[state.messages.length - 1].id : 0;
-    resetPausedTracking();
+    pausedTracker.reset();
     set({ paused: true, pausedAtId: lastId, pausedCount: 0 });
   },
 
   resumeFeed: async () => {
     const state = get();
     if (!state.paused || state.resuming) return;
-    set({ resuming: true });
-    const seq = ++snapshotSeq;
-    const startEpoch = messageEpoch;
-    try {
-      const snapshot = await api.getMessages(null);
-      if (seq !== snapshotSeq) {
-        if (get().resuming) set({ resuming: false });
-        return;
-      }
-      const after = eventLog
-        .filter((entry) => entry.epoch > startEpoch)
-        .flatMap((entry) => entry.messages);
-      // 恢复时快照与暂停期间事件合并后同样按当前每连接上限裁剪，和 Rust 缓冲对齐。
-      const live = get();
-      const limit = live.preferences.messageLimitPerConnection;
-      const merged = trimMessagesByLimit(mergeSnapshot(snapshot, after), limit);
-      resetPausedTracking();
-      set({
-        messages: merged,
-        paused: false,
-        pausedAtId: 0,
-        pausedCount: 0,
-        ...selectionPatch(live, merged),
-        resuming: false,
-        syncing: false,
-        messagesStatus: "ready",
-        messagesError: null,
-      });
-    } catch (err) {
-      if (seq !== snapshotSeq) return;
-      set({ resuming: false });
-      toast.error("恢复失败，列表仍保持暂停", { description: errorMessage(err) });
-    }
+    // 由快照协调器排队：resume 不会被后台 refresh 顶掉；失败时保持暂停并提示，标志由队列清理。
+    await snapshotSync.resume();
   },
 
   /* ------------------------------ 筛选 ------------------------------ */
@@ -860,7 +632,7 @@ export const useApp = create<AppStore>()((set, get) => ({
           state.selectedMessageId !== null &&
           remaining.some((m) => m.id === state.selectedMessageId);
         const wasFiltered = state.connectionFilter === id;
-        if (state.paused) resetPausedTracking();
+        if (state.paused) pausedTracker.reset();
         return {
           connections: state.connections.filter((c) => c.id !== id),
           runtimes: omitKey(state.runtimes, id),
@@ -955,7 +727,7 @@ export const useApp = create<AppStore>()((set, get) => ({
           : [];
         const selectedStillExists =
           s.selectedMessageId !== null && messages.some((m) => m.id === s.selectedMessageId);
-        if (s.paused) resetPausedTracking();
+        if (s.paused) pausedTracker.reset();
         return {
           messages,
           topicFilter: null,
@@ -1000,3 +772,86 @@ export const useApp = create<AppStore>()((set, get) => ({
     });
   },
 }));
+
+/* ------------------------------------------------------------------ */
+/* 快照协调器接线（单飞串行 / 事件局部捕获 / 暂停簿记）                 */
+/* ------------------------------------------------------------------ */
+
+snapshotSync = new SnapshotCoordinator({
+  fetch: () => api.getMessages(null),
+
+  onSnapshot: (snapshot, afterEvents, meta) => {
+    const state = useApp.getState();
+    const limit = state.preferences.messageLimitPerConnection;
+    // 快照已由后端按上限裁剪，但请求期间到达的事件可能把它重新顶超 → 合并后再按上限裁一次。
+    const merged = trimMessagesByLimit(mergeSnapshot(snapshot, afterEvents), limit);
+
+    if (meta.kind === "resume") {
+      // 恢复成功：用合并结果替换冻结视图并清空暂停状态 / 簿记。
+      pausedTracker.reset();
+      useApp.setState({
+        messages: merged,
+        paused: false,
+        pausedAtId: 0,
+        pausedCount: 0,
+        ...selectionPatch(state, merged),
+        messagesStatus: "ready",
+        messagesError: null,
+      });
+      return;
+    }
+
+    if (state.paused) {
+      // 暂停期间仍维持冻结视图：先按上限裁剪整个合并结果（与后端最终缓冲一致），
+      // 再取 ≤ 冻结水位的部分；超过水位的新报文只计入「暂停期间 N 条」。
+      const pausedCount = pausedTracker.rebuildFromMerged(
+        merged,
+        state.pausedAtId,
+        limit,
+      );
+      const frozen = merged.filter((m) => m.id <= state.pausedAtId);
+      useApp.setState({
+        messages: frozen,
+        pausedCount,
+        ...selectionPatch(state, frozen),
+        messagesStatus: "ready",
+        messagesError: null,
+      });
+    } else {
+      pausedTracker.reset();
+      useApp.setState({
+        messages: merged,
+        pausedCount: 0,
+        ...selectionPatch(state, merged),
+        messagesStatus: "ready",
+        messagesError: null,
+      });
+    }
+  },
+
+  onError: (kind, mode, error) => {
+    const message = errorMessage(error);
+    if (kind === "resume") {
+      toast.error("恢复失败，列表仍保持暂停", { description: message });
+      return;
+    }
+    const state = useApp.getState();
+    useApp.setState({
+      messagesError: message,
+      messagesStatus:
+        mode === "initial"
+          ? "error"
+          : state.messagesStatus === "loading"
+            ? "error"
+            : state.messagesStatus,
+    });
+    if (mode !== "initial") toast.error("同步报文失败", { description: message });
+  },
+
+  onActivityChange: ({ syncing, resuming }) => {
+    const state = useApp.getState();
+    if (state.syncing !== syncing || state.resuming !== resuming) {
+      useApp.setState({ syncing, resuming });
+    }
+  },
+});

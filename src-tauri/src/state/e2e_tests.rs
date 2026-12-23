@@ -8,7 +8,7 @@
 //!   cannot produce a failing SUBACK) and asserts the exact wire-level
 //!   SUBSCRIBE / UNSUBSCRIBE packets sent for live subscription edits.
 
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
@@ -22,170 +22,12 @@ use tokio::net::TcpListener as TokioTcpListener;
 use tokio::task::JoinHandle;
 
 use super::*;
-use crate::models::{MqttVersion, SubscriptionInput};
+use crate::models::{MqttVersion, ProcessingStatus, SubscriptionInput};
 use crate::mqtt::INITIAL_BACKOFF_MS;
-use crate::test_utils::{MemoryPasswordStore, RecordingSink, TempDir};
-
-// ---------------------------------------------------------------------------
-// Shared helpers (small duplicates of the pure unit-test fixtures)
-// ---------------------------------------------------------------------------
-
-fn make_state(
-    label: &str,
-) -> (
-    TempDir,
-    AppState,
-    Arc<MemoryPasswordStore>,
-    Arc<RecordingSink>,
-) {
-    let dir = TempDir::new(label);
-    let store = Arc::new(MemoryPasswordStore::new());
-    let sink = Arc::new(RecordingSink::new());
-    let state = AppState::initialize(dir.path().to_path_buf(), store.clone(), sink.clone());
-    (dir, state, store, sink)
-}
-
-fn input(name: &str) -> ConnectionInput {
-    ConnectionInput {
-        id: None,
-        name: name.to_string(),
-        host: "127.0.0.1".to_string(),
-        port: 1883,
-        tls: false,
-        mqtt_version: MqttVersion::V311,
-        client_id: "mqtt-watch-e2e-00000000".to_string(),
-        username: String::new(),
-        keep_alive_secs: 30,
-        clean_session: true,
-        auto_reconnect: true,
-        subscriptions: Vec::new(),
-        processing_chain: Vec::new(),
-        password: None,
-    }
-}
-
-fn edit_input(record: &ConnectionRecord) -> ConnectionInput {
-    let config = &record.config;
-    ConnectionInput {
-        id: Some(config.id.clone()),
-        name: config.name.clone(),
-        host: config.host.clone(),
-        port: config.port as i64,
-        tls: config.tls,
-        mqtt_version: config.mqtt_version,
-        client_id: config.client_id.clone(),
-        username: config.username.clone(),
-        keep_alive_secs: config.keep_alive_secs as i64,
-        clean_session: config.clean_session,
-        auto_reconnect: config.auto_reconnect,
-        subscriptions: config
-            .subscriptions
-            .iter()
-            .map(|subscription| SubscriptionInput {
-                filter: subscription.filter.clone(),
-                qos: subscription.qos as i64,
-            })
-            .collect(),
-        processing_chain: Vec::new(),
-        password: None,
-    }
-}
-
-fn start_flusher(state: &AppState) -> JoinHandle<()> {
-    let state = state.clone();
-    tokio::spawn(async move {
-        let mut ticker = tokio::time::interval(Duration::from_millis(20));
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            ticker.tick().await;
-            state.flush_pending_batch();
-        }
-    })
-}
-
-async fn wait_status<F>(
-    sink: &RecordingSink,
-    connection_id: &str,
-    predicate: F,
-    timeout: Duration,
-) -> ConnectionStatusDto
-where
-    F: Fn(&ConnectionStatusDto) -> bool,
-{
-    wait_status_since(sink, connection_id, 0, predicate, timeout).await
-}
-
-/// Wait for a matching status that was appended at or after index `since`
-/// (used when an earlier event with the same shape already exists).
-async fn wait_status_since<F>(
-    sink: &RecordingSink,
-    connection_id: &str,
-    since: usize,
-    predicate: F,
-    timeout: Duration,
-) -> ConnectionStatusDto
-where
-    F: Fn(&ConnectionStatusDto) -> bool,
-{
-    let deadline = tokio::time::Instant::now() + timeout;
-    loop {
-        let statuses = sink.statuses();
-        if let Some(found) = statuses
-            .iter()
-            .skip(since)
-            .rev()
-            .find(|status| status.connection_id == connection_id && predicate(status))
-        {
-            return found.clone();
-        }
-        if tokio::time::Instant::now() >= deadline {
-            panic!(
-                "timed out waiting for status of {connection_id} since index {since}; got {:?}",
-                sink.statuses()
-            );
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
-
-async fn wait_messages(
-    state: &AppState,
-    connection_id: &str,
-    min_count: usize,
-    timeout: Duration,
-) -> Vec<MessageDto> {
-    let deadline = tokio::time::Instant::now() + timeout;
-    loop {
-        let messages = state.get_messages(Some(connection_id)).unwrap();
-        if messages.len() >= min_count {
-            return messages;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            panic!(
-                "timed out waiting for {min_count} message(s) on {connection_id}; got {}: {:?}",
-                messages.len(),
-                messages.iter().map(|m| &m.topic).collect::<Vec<_>>()
-            );
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
-    }
-}
-
-async fn wait_until<F>(mut predicate: F, timeout: Duration, what: &str)
-where
-    F: FnMut() -> bool,
-{
-    let deadline = tokio::time::Instant::now() + timeout;
-    loop {
-        if predicate() {
-            return;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            panic!("timed out waiting for {what}");
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-}
+use crate::test_utils::{
+    edit_input, free_port, input, make_state, start_flusher, wait_messages, wait_status,
+    wait_status_since, wait_until, TempDir,
+};
 
 // ---------------------------------------------------------------------------
 // Mosquitto process helpers
@@ -198,11 +40,6 @@ fn mosquitto_available() -> bool {
         .stderr(Stdio::null())
         .output()
         .is_ok()
-}
-
-fn free_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
 }
 
 struct Broker {
@@ -448,7 +285,7 @@ async fn mosquitto_v4_and_v5_connections_receive_subscribed_messages() {
         );
         assert_eq!(
             state_message.payload_bytes,
-            "{\"temp\":21,\"unit\":\"℃\"}".as_bytes().len()
+            "{\"temp\":21,\"unit\":\"℃\"}".len()
         );
         assert_eq!(state_message.processing_status, ProcessingStatus::Original);
         assert!(state_message.category_ids.is_empty());
