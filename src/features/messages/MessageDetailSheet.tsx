@@ -167,16 +167,14 @@ function DetailBody({ message }: { message: MessageDto }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* 头部：标签 + topic + 分类/处理状态 */}
-      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-5 pb-3.5 pt-4 pr-12">
+      <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-5 pb-3 pt-3.5 pr-12">
         <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
           <FileText className="size-3.5" />
           报文详情
-          <span className="ml-1 rounded bg-surface-3 px-1.5 py-px font-mono text-[10px] font-medium normal-case tracking-normal text-muted-foreground">
-            #{message.id}
-          </span>
         </div>
-        <SheetTitle className="break-all font-mono text-[14px] font-semibold leading-snug tracking-tight text-foreground">
-          {message.topic || "(空 topic)"}
+        <SheetTitle className="flex items-baseline gap-1.5 font-mono text-[14px] font-semibold leading-snug tracking-tight text-foreground">
+          <span className="shrink-0 font-medium text-muted-foreground">#{message.id}</span>
+          <span className="min-w-0 break-all">{message.topic || "(空 topic)"}</span>
         </SheetTitle>
         <SheetDescription id="message-detail-desc" className="sr-only">
           报文 #{message.id} 的完整属性、处理后与原始来源切换，以及文本 / JSON / HEX 视图。
@@ -205,7 +203,21 @@ function DetailBody({ message }: { message: MessageDto }) {
               </span>
             ))
           )}
+          <span className="inline-flex h-[20px] items-center rounded-full border border-border bg-surface-2 px-2 text-[10px] text-muted-foreground">
+            QoS {message.qos} · {QOS_TEXT[message.qos]}
+          </span>
           <span
+            className={cn(
+              "inline-flex h-[20px] items-center rounded-full border px-2 text-[10px]",
+              message.retain
+                ? "border-primary-border bg-primary-soft font-medium text-primary"
+                : "border-border bg-surface-2 text-muted-foreground",
+            )}
+          >
+            Retain {message.retain ? "是" : "否"}
+          </span>
+          <span
+            title={chain.length > 0 ? `处理链：${chainText}` : undefined}
             className={cn(
               "inline-flex h-[20px] items-center rounded-full border px-2 text-[10px] font-medium",
               statusBadge.cls,
@@ -229,53 +241,12 @@ function DetailBody({ message }: { message: MessageDto }) {
               {connectionName}
             </span>
           </Prop>
-          <Prop label="序号">
-            <span className="font-mono text-[11px]">#{message.id}</span>
-          </Prop>
-          <Prop label="QoS">
-            <span>
-              {message.qos} · {QOS_TEXT[message.qos]}
-            </span>
-          </Prop>
-          <Prop label="Retain">
-            <span>{message.retain ? "是（保留消息）" : "否"}</span>
-          </Prop>
           <Prop label="原始字节">
             <span className="tabular-nums">
               {formatNumber(message.payloadBytes)} 字节
               {message.payloadBytes >= 1024
                 ? `（${formatBytes(message.payloadBytes)}）`
                 : ""}
-            </span>
-          </Prop>
-          <Prop label="分类" className="col-span-2">
-            {cats.length === 0 ? (
-              <span className="text-muted-foreground">未分类</span>
-            ) : (
-              <span className="flex flex-wrap gap-x-2 gap-y-1">
-                {cats.map((cat) => (
-                  <span key={cat.id} className="inline-flex items-center gap-1">
-                    <span
-                      aria-hidden="true"
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: cat.color }}
-                    />
-                    {cat.name}
-                  </span>
-                ))}
-              </span>
-            )}
-          </Prop>
-          <Prop label="处理" className="col-span-2">
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-[11px] text-foreground">
-                {chain.length > 0 ? chainText : "未配置处理链"}
-              </span>
-              {message.processingStatus === "ok" && message.processedPayloadBytes != null && (
-                <span className="text-[10.5px] text-muted-foreground">
-                  · 处理后 {formatNumber(message.processedPayloadBytes)} 字节
-                </span>
-              )}
             </span>
           </Prop>
         </dl>
