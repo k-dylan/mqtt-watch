@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/input";
 import { useApp } from "@/lib/store";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { MessageColumnSettings } from "./MessageColumnSettings";
+import type { MessageColumnControls } from "./useMessageColumns";
 
 /**
  * 报文工具栏：搜索（150ms 防抖）、暂停/恢复、清空（二次确认）、导出。
@@ -21,9 +23,11 @@ import { cn } from "@/lib/utils";
 export function MessageToolbar({
   visibleCount,
   scopedCount,
+  columnControls,
 }: {
   visibleCount: number;
   scopedCount: number;
+  columnControls: MessageColumnControls;
 }) {
   const keywordInput = useApp((s) => s.keywordInput);
   const paused = useApp((s) => s.paused);
@@ -117,6 +121,8 @@ export function MessageToolbar({
       </div>
 
       <div className="flex-1" />
+
+      <MessageColumnSettings {...columnControls} />
 
       {paused && (
         <span

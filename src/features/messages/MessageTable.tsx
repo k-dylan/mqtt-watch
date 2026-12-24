@@ -7,11 +7,14 @@ import { formatClock, formatDateTime, formatNumber } from "@/lib/format";
 import { withAlpha } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import type { Category, MessageDto } from "@/lib/types";
+import {
+  gridTemplateForColumns,
+  visibleMessageColumns,
+  type MessageColumnId,
+  type OptionalMessageColumnId,
+} from "./message-columns";
 
 export const ROW_HEIGHT = 30;
-
-const GRID_COLUMNS =
-  "grid-cols-[92px_minmax(72px,1.7fr)_minmax(110px,2.9fr)_minmax(64px,1.4fr)_26px_42px_minmax(88px,2.6fr)]";
 
 type MessageTableProps = {
   visible: MessageDto[];
@@ -22,6 +25,7 @@ type MessageTableProps = {
   onLeaveBottom: (maxId: number) => void;
   onReachBottom: () => void;
   onReturnToLatest: () => void;
+  hiddenColumns: readonly OptionalMessageColumnId[];
 };
 
 export function MessageTable({
@@ -32,10 +36,23 @@ export function MessageTable({
   onLeaveBottom,
   onReachBottom,
   onReturnToLatest,
+  hiddenColumns,
 }: MessageTableProps) {
   const selectedMessageId = useApp((s) => s.selectedMessageId);
   const connections = useApp((s) => s.connections);
   const categories = useApp((s) => s.categories);
+  const visibleColumns = useMemo(
+    () => visibleMessageColumns(hiddenColumns),
+    [hiddenColumns],
+  );
+  const visibleColumnIds = useMemo(
+    () => new Set<MessageColumnId>(visibleColumns.map((column) => column.id)),
+    [visibleColumns],
+  );
+  const gridTemplateColumns = useMemo(
+    () => gridTemplateForColumns(visibleColumns),
+    [visibleColumns],
+  );
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -186,7 +203,7 @@ export function MessageTable({
         role="grid"
         aria-label="报文列表"
         aria-rowcount={visible.length + 1}
-        aria-colcount={7}
+        aria-colcount={visibleColumns.length}
         aria-activedescendant={activeDescendant}
         tabIndex={0}
         onKeyDown={handleKeyDown}
@@ -195,23 +212,22 @@ export function MessageTable({
         <div
           role="row"
           aria-rowindex={1}
-          className={cn(
-            GRID_COLUMNS,
-            "grid h-7 shrink-0 items-center gap-x-1.5 border-b border-border bg-table-head pl-3 text-[10px] font-medium text-muted-foreground",
-          )}
-          style={{ paddingRight: 12 + gutter }}
+          className="grid h-7 shrink-0 items-center gap-x-1.5 border-b border-border bg-table-head pl-3 text-[10px] font-medium text-muted-foreground"
+          style={{ paddingRight: 12 + gutter, gridTemplateColumns }}
         >
-          <div role="columnheader">时间</div>
-          <div role="columnheader">服务</div>
-          <div role="columnheader">Topic</div>
-          <div role="columnheader">分类</div>
-          <div role="columnheader" className="text-center">
-            QoS
-          </div>
-          <div role="columnheader" className="text-center">
-            Retain
-          </div>
-          <div role="columnheader">Payload</div>
+          {visibleColumns.map((column) => (
+            <div
+              key={column.id}
+              role="columnheader"
+              className={
+                column.id === "qos" || column.id === "retain"
+                  ? "text-center"
+                  : undefined
+              }
+            >
+              {column.label}
+            </div>
+          ))}
         </div>
 
         <div
@@ -243,6 +259,8 @@ export function MessageTable({
                     connectionNames.get(message.connectionId) ?? message.connectionId
                   }
                   categoryMap={categoryMap}
+                  visibleColumns={visibleColumnIds}
+                  gridTemplateColumns={gridTemplateColumns}
                   onSelect={(id) => {
                     gridRef.current?.focus({ preventScroll: true });
                     useApp.getState().selectMessage(id, true);
@@ -299,6 +317,8 @@ function MessageRow({
   selected,
   connectionName,
   categoryMap,
+  visibleColumns,
+  gridTemplateColumns,
   onSelect,
 }: {
   message: MessageDto;
@@ -307,6 +327,8 @@ function MessageRow({
   selected: boolean;
   connectionName: string;
   categoryMap: Map<string, Category>;
+  visibleColumns: ReadonlySet<MessageColumnId>;
+  gridTemplateColumns: string;
   onSelect: (id: number) => void;
 }) {
   const summary = getMessageSummary(message);
@@ -336,29 +358,33 @@ function MessageRow({
         width: "100%",
         height: ROW_HEIGHT,
         transform: `translateY(${top}px)`,
+        gridTemplateColumns,
       }}
       className={cn(
-        GRID_COLUMNS,
         "grid cursor-default select-none items-center gap-x-1.5 border-b border-border/45 px-3 text-[11.5px] outline-none transition-colors",
         selected
           ? "bg-row-selected shadow-[inset_2px_0_0_var(--primary)]"
           : "hover:bg-row-hover",
       )}
     >
-      <div
-        role="gridcell"
-        className="truncate font-mono text-[10.5px] tabular-nums text-muted-foreground"
-        title={formatDateTime(message.receivedAt)}
-      >
-        {formatClock(message.receivedAt)}
-      </div>
-      <div
-        role="gridcell"
-        className="truncate text-[11px] text-muted-foreground"
-        title={connectionName}
-      >
-        {connectionName}
-      </div>
+      {visibleColumns.has("time") && (
+        <div
+          role="gridcell"
+          className="truncate font-mono text-[10.5px] tabular-nums text-muted-foreground"
+          title={formatDateTime(message.receivedAt)}
+        >
+          {formatClock(message.receivedAt)}
+        </div>
+      )}
+      {visibleColumns.has("service") && (
+        <div
+          role="gridcell"
+          className="truncate text-[11px] text-muted-foreground"
+          title={connectionName}
+        >
+          {connectionName}
+        </div>
+      )}
       <div
         role="gridcell"
         className="truncate font-mono text-[11px] font-medium text-foreground/90"
@@ -366,50 +392,58 @@ function MessageRow({
       >
         {message.topic || "(空 topic)"}
       </div>
-      <div role="gridcell" className="flex min-w-0 items-center gap-1 overflow-hidden" title={categoryTitle}>
-        {cats.length === 0 ? (
-          <span className="truncate text-[10px] text-faint">未分类</span>
-        ) : (
-          <>
-            <CatChip category={cats[0]} />
-            {cats.length > 1 && (
-              <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
-                +{cats.length - 1}
-              </span>
-            )}
-          </>
-        )}
-      </div>
-      <div
-        role="gridcell"
-        className="text-center font-mono text-[10.5px] tabular-nums text-muted-foreground"
-      >
-        {message.qos}
-      </div>
-      <div
-        role="gridcell"
-        className="text-center text-[10.5px]"
-        title={message.retain ? "retain = true（保留消息）" : "retain = false"}
-      >
-        {message.retain ? (
-          <span className="font-semibold text-primary">是</span>
-        ) : (
-          <span className="text-faint">—</span>
-        )}
-      </div>
-      <div role="gridcell" className="flex min-w-0 items-center gap-1.5" title={payloadTitle}>
-        {hasError && (
-          <AlertTriangle className="size-3 shrink-0 text-destructive" aria-label="处理失败" />
-        )}
-        <span
-          className={cn(
-            "truncate font-mono text-[10.5px]",
-            hasError ? "text-foreground/75" : "text-muted-foreground",
+      {visibleColumns.has("category") && (
+        <div role="gridcell" className="flex min-w-0 items-center gap-1 overflow-hidden" title={categoryTitle}>
+          {cats.length === 0 ? (
+            <span className="truncate text-[10px] text-faint">未分类</span>
+          ) : (
+            <>
+              <CatChip category={cats[0]} />
+              {cats.length > 1 && (
+                <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                  +{cats.length - 1}
+                </span>
+              )}
+            </>
           )}
+        </div>
+      )}
+      {visibleColumns.has("qos") && (
+        <div
+          role="gridcell"
+          className="text-center font-mono text-[10.5px] tabular-nums text-muted-foreground"
         >
-          {summary}
-        </span>
-      </div>
+          {message.qos}
+        </div>
+      )}
+      {visibleColumns.has("retain") && (
+        <div
+          role="gridcell"
+          className="text-center text-[10.5px]"
+          title={message.retain ? "retain = true（保留消息）" : "retain = false"}
+        >
+          {message.retain ? (
+            <span className="font-semibold text-primary">是</span>
+          ) : (
+            <span className="text-faint">—</span>
+          )}
+        </div>
+      )}
+      {visibleColumns.has("payload") && (
+        <div role="gridcell" className="flex min-w-0 items-center gap-1.5" title={payloadTitle}>
+          {hasError && (
+            <AlertTriangle className="size-3 shrink-0 text-destructive" aria-label="处理失败" />
+          )}
+          <span
+            className={cn(
+              "truncate font-mono text-[10.5px]",
+              hasError ? "text-foreground/75" : "text-muted-foreground",
+            )}
+          >
+            {summary}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

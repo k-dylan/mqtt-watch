@@ -10,6 +10,7 @@ import { MessageStatusBar } from "./MessageStatusBar";
 import { MessageTable } from "./MessageTable";
 import { MessageToolbar } from "./MessageToolbar";
 import { useFollowLatest } from "./useFollowLatest";
+import { useMessageColumns } from "./useMessageColumns";
 
 /**
  * 报文区主组件：只做布局组合 + 选中导航 / 失效清理。
@@ -21,6 +22,7 @@ export function MessageArea() {
   const messagesStatus = useApp((s) => s.messagesStatus);
   const selectedMessageId = useApp((s) => s.selectedMessageId);
   const hasConnections = useApp((s) => s.connections.length > 0);
+  const columnControls = useMessageColumns();
 
   const {
     follow,
@@ -65,7 +67,11 @@ export function MessageArea() {
 
       {/* 工具栏 + 分类筛选 */}
       <div className="shrink-0 border-b border-border bg-panel">
-        <MessageToolbar visibleCount={visible.length} scopedCount={scoped.length} />
+        <MessageToolbar
+          visibleCount={visible.length}
+          scopedCount={scoped.length}
+          columnControls={columnControls}
+        />
         <CategoryStrip />
       </div>
 
@@ -82,6 +88,7 @@ export function MessageArea() {
             onLeaveBottom={onLeaveBottom}
             onReachBottom={onReachBottom}
             onReturnToLatest={onReturnToLatest}
+            hiddenColumns={columnControls.hiddenColumns}
           />
         ) : (
           <MessageEmptyArea scopedCount={scoped.length} />
