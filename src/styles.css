@@ -278,9 +278,11 @@
   background: transparent;
 }
 
-/* 拖动三栏分隔条期间，整个页面保持 resize 光标并禁止选中文本 */
+/* 拖动三栏/表头列分隔线期间，整个页面保持 resize 光标并禁止选中文本 */
 body.is-resizing-panes,
-body.is-resizing-panes * {
+body.is-resizing-panes *,
+body.is-resizing-columns,
+body.is-resizing-columns * {
   cursor: col-resize !important;
   user-select: none !important;
 }

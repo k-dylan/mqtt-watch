@@ -115,15 +115,6 @@ export function PaneResizer({
             : "bg-transparent group-hover:bg-primary/65 group-focus-visible:bg-primary",
         )}
       />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute left-1/2 top-1/2 h-9 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary transition-opacity",
-          dragging
-            ? "opacity-90"
-            : "opacity-0 group-hover:opacity-45 group-focus-visible:opacity-70",
-        )}
-      />
     </div>
   );
 }

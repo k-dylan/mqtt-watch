@@ -49,6 +49,37 @@ export const COMPACT_HIDDEN_COLUMNS: readonly OptionalMessageColumnId[] = [
 ];
 
 export const COLUMN_PREFS_STORAGE_KEY = "mqtt-watch.message-columns.v1";
+export const COLUMN_WIDTHS_STORAGE_KEY = "mqtt-watch.message-column-widths.v1";
+
+/** 拖动时单列允许的最小像素宽度（列宽权重以拖动瞬间的实际像素为基准）。 */
+export const MESSAGE_COLUMN_MIN_WIDTHS: Record<MessageColumnId, number> = {
+  time: 64,
+  service: 72,
+  topic: 110,
+  category: 64,
+  qos: 26,
+  retain: 42,
+  payload: 88,
+};
+
+/**
+ * 列的相对宽度权重。拖动时先量出当前实际列宽（像素）作为权重，所以首发
+ * 拖动前后布局完全不变；窗口变化时列宽按比例伸缩，不会把表格撑出横向溢出。
+ * 首次拖动时若有隐藏列，用默认 1440 宽度下的近似像素值作为其权重。
+ */
+export type MessageColumnWidths = Record<MessageColumnId, number>;
+
+export const DEFAULT_MESSAGE_COLUMN_WIDTHS: MessageColumnWidths = {
+  time: 92,
+  service: 148,
+  topic: 252,
+  category: 122,
+  qos: 26,
+  retain: 42,
+  payload: 226,
+};
+
+export const COLUMN_WIDTH_KEYBOARD_STEP = 8;
 
 const OPTIONAL_COLUMN_IDS = new Set<string>(
   OPTIONAL_MESSAGE_COLUMNS.map((column) => column.id),
@@ -99,6 +130,109 @@ export function visibleMessageColumns(
 
 export function gridTemplateForColumns(
   columns: readonly MessageColumnDefinition[],
+  widths: MessageColumnWidths | null = null,
 ): string {
-  return columns.map((column) => column.template).join(" ");
+  return columns
+    .map((column) => {
+      const width = widths?.[column.id];
+      return width === undefined
+        ? column.template
+        : `minmax(${MESSAGE_COLUMN_MIN_WIDTHS[column.id]}px, ${width}fr)`;
+    })
+    .join(" ");
+}
+
+/**
+ * 拖动开始时把当前可见列的实际像素变为新的权重基准。
+ * 精简等只显示部分列的场景：旧的总权重和当前可见像素总宽不同，需要把所有
+ * 隐藏列权重同比缩放，否则重新显示隐藏列时相对比例会失真。
+ */
+export function captureColumnWidthsFromMeasurement(
+  measured: Partial<MessageColumnWidths>,
+  previous: MessageColumnWidths | null,
+): MessageColumnWidths {
+  const next = { ...DEFAULT_MESSAGE_COLUMN_WIDTHS, ...(previous ?? {}) };
+  const visibleIds = MESSAGE_COLUMNS.map((column) => column.id).filter(
+    (id) => measured[id] != null,
+  );
+  const measuredTotal = visibleIds.reduce((total, id) => total + measured[id]!, 0);
+  const weightTotal = visibleIds.reduce((total, id) => total + next[id], 0);
+  if (measuredTotal > 0 && weightTotal > 0) {
+    const scale = measuredTotal / weightTotal;
+    for (const column of MESSAGE_COLUMNS) {
+      next[column.id] *= scale;
+    }
+  }
+  for (const id of visibleIds) {
+    next[id] = measured[id]!;
+  }
+  return next;
+}
+
+/** 把 localStorage 读出的列宽偏好收敛为完整的 7 列权重表；没有有效条目时返回 null。 */
+export function normalizeColumnWidths(value: unknown): MessageColumnWidths | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  let hasValid = false;
+  const widths = { ...DEFAULT_MESSAGE_COLUMN_WIDTHS };
+  for (const column of MESSAGE_COLUMNS) {
+    const width = raw[column.id];
+    if (typeof width === "number" && Number.isFinite(width) && width > 0) {
+      widths[column.id] = Math.round(Math.min(width, 5_000) * 100) / 100;
+      hasValid = true;
+    }
+  }
+  return hasValid ? widths : null;
+}
+
+export function loadColumnWidths(): MessageColumnWidths | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    return normalizeColumnWidths(
+      JSON.parse(localStorage.getItem(COLUMN_WIDTHS_STORAGE_KEY) ?? "null"),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function saveColumnWidths(widths: MessageColumnWidths | null): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (widths == null) {
+      localStorage.removeItem(COLUMN_WIDTHS_STORAGE_KEY);
+    } else {
+      localStorage.setItem(COLUMN_WIDTHS_STORAGE_KEY, JSON.stringify(widths));
+    }
+  } catch {
+    // 存储不可用时仅影响跨重启记忆，不影响本次拖动。
+  }
+}
+
+/**
+ * 拖动列边界：左右两列等量增减，总宽不变；夹取到两列各自的最小宽度。
+ * 若窗口变窄后某列已在最小宽度以下，则以当前宽度为下限，允许向右拖回。
+ */
+export function resizeAdjacentColumnWidths(
+  widths: MessageColumnWidths,
+  leftId: MessageColumnId,
+  rightId: MessageColumnId,
+  delta: number,
+): MessageColumnWidths {
+  const left = widths[leftId];
+  const right = widths[rightId];
+  if (!Number.isFinite(left) || !Number.isFinite(right)) return widths;
+
+  const minLeft = Math.min(MESSAGE_COLUMN_MIN_WIDTHS[leftId], left);
+  const minRight = Math.min(MESSAGE_COLUMN_MIN_WIDTHS[rightId], right);
+  const clampedDelta = Math.min(
+    right - minRight,
+    Math.max(minLeft - left, delta),
+  );
+  if (clampedDelta === 0) return widths;
+  return {
+    ...widths,
+    [leftId]: left + clampedDelta,
+    [rightId]: right - clampedDelta,
+  };
 }

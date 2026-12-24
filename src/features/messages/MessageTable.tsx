@@ -1,4 +1,11 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { AlertTriangle, ArrowDown } from "lucide-react";
 import { useApp } from "@/lib/store";
@@ -8,9 +15,17 @@ import { withAlpha } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 import type { Category, MessageDto } from "@/lib/types";
 import {
+  COLUMN_WIDTH_KEYBOARD_STEP,
+  MESSAGE_COLUMN_MIN_WIDTHS,
+  captureColumnWidthsFromMeasurement,
   gridTemplateForColumns,
+  loadColumnWidths,
+  resizeAdjacentColumnWidths,
+  saveColumnWidths,
   visibleMessageColumns,
   type MessageColumnId,
+  type MessageColumnDefinition,
+  type MessageColumnWidths,
   type OptionalMessageColumnId,
 } from "./message-columns";
 
@@ -49,14 +64,60 @@ export function MessageTable({
     () => new Set<MessageColumnId>(visibleColumns.map((column) => column.id)),
     [visibleColumns],
   );
+  const [columnWidths, setColumnWidths] = useState<MessageColumnWidths | null>(
+    loadColumnWidths,
+  );
+  useEffect(() => {
+    saveColumnWidths(columnWidths);
+  }, [columnWidths]);
   const gridTemplateColumns = useMemo(
-    () => gridTemplateForColumns(visibleColumns),
-    [visibleColumns],
+    () => gridTemplateForColumns(visibleColumns, columnWidths),
+    [visibleColumns, columnWidths],
   );
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const [gutter, setGutter] = useState(0);
+  const [measuredColumnWidths, setMeasuredColumnWidths] = useState<
+    Partial<Record<MessageColumnId, number>>
+  >({});
+
+  const readVisibleColumnWidths = useCallback(
+    (): Partial<Record<MessageColumnId, number>> => {
+      const header = headerRef.current;
+      if (!header) return {};
+      const measured: Partial<Record<MessageColumnId, number>> = {};
+      header.querySelectorAll<HTMLElement>("[data-column-id]").forEach((cell) => {
+        const id = cell.dataset.columnId;
+        if (id) measured[id as MessageColumnId] = cell.getBoundingClientRect().width;
+      });
+      return measured;
+    },
+    [],
+  );
+
+  // 供手柄的 aria-valuenow / 范围使用；拖动、换列或窗口缩放后重新量一次。
+  useLayoutEffect(() => {
+    const measure = () => setMeasuredColumnWidths(readVisibleColumnWidths());
+    measure();
+    const header = headerRef.current;
+    if (!header) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [readVisibleColumnWidths, visibleColumns, columnWidths]);
+
+  // 拖动开始时以实际像素作为权重基准，隐藏列沿用上次权重 / 默认近似值。
+  const captureColumnWidths = useCallback(
+    (): MessageColumnWidths =>
+      captureColumnWidthsFromMeasurement(readVisibleColumnWidths(), columnWidths),
+    [columnWidths, readVisibleColumnWidths],
+  );
 
   const connectionNames = useMemo(
     () => new Map(connections.map((c) => [c.id, c.name || "未命名服务"])),
@@ -210,24 +271,46 @@ export function MessageTable({
         className="flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/35"
       >
         <div
+          ref={headerRef}
           role="row"
           aria-rowindex={1}
           className="grid h-7 shrink-0 items-center gap-x-1.5 border-b border-border bg-table-head pl-3 text-[10px] font-medium text-muted-foreground"
           style={{ paddingRight: 12 + gutter, gridTemplateColumns }}
         >
-          {visibleColumns.map((column) => (
-            <div
-              key={column.id}
-              role="columnheader"
-              className={
-                column.id === "qos" || column.id === "retain"
-                  ? "text-center"
-                  : undefined
-              }
-            >
-              {column.label}
-            </div>
-          ))}
+          {visibleColumns.map((column, index) => {
+            const nextColumn = visibleColumns[index + 1];
+            const leftWidth =
+              measuredColumnWidths[column.id] ?? columnWidths?.[column.id];
+            const rightWidth = nextColumn
+              ? measuredColumnWidths[nextColumn.id] ??
+                columnWidths?.[nextColumn.id]
+              : undefined;
+            return (
+              <div
+                key={column.id}
+                role="columnheader"
+                data-column-id={column.id}
+                className={cn(
+                  "relative flex h-full min-w-0 items-center whitespace-nowrap",
+                  (column.id === "qos" || column.id === "retain") &&
+                    "justify-center",
+                )}
+              >
+                {column.label}
+                {nextColumn && (
+                  <ColumnResizeHandle
+                    left={column}
+                    right={nextColumn}
+                    value={leftWidth}
+                    rightWidth={rightWidth}
+                    captureWidths={captureColumnWidths}
+                    onResize={setColumnWidths}
+                    onReset={() => setColumnWidths(null)}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <div
@@ -287,6 +370,138 @@ export function MessageTable({
           )}
         </button>
       )}
+    </div>
+  );
+}
+
+type ColumnResizeHandleProps = {
+  left: MessageColumnDefinition;
+  right: MessageColumnDefinition;
+  value?: number;
+  rightWidth?: number;
+  captureWidths: () => MessageColumnWidths;
+  onResize: (widths: MessageColumnWidths) => void;
+  onReset: () => void;
+};
+
+/**
+ * 表头列边界手柄。拖动左右两列等量增减，总宽不变；双击恢复默认列宽。
+ * 快捷键与三栏分隔条一致：←/→ 8px，Shift 加速，Home/End 到限位。
+ */
+function ColumnResizeHandle({
+  left,
+  right,
+  value,
+  rightWidth,
+  captureWidths,
+  onResize,
+  onReset,
+}: ColumnResizeHandleProps) {
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startWidths: MessageColumnWidths;
+  } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(
+    () => () => {
+      document.body.classList.remove("is-resizing-columns");
+    },
+    [],
+  );
+
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setDragging(false);
+    document.body.classList.remove("is-resizing-columns");
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const applyDelta = (startWidths: MessageColumnWidths, delta: number) => {
+    const next = resizeAdjacentColumnWidths(
+      startWidths,
+      left.id,
+      right.id,
+      delta,
+    );
+    if (next !== startWidths) onResize(next);
+  };
+
+  const leftMin = MESSAGE_COLUMN_MIN_WIDTHS[left.id];
+  const rightMin = MESSAGE_COLUMN_MIN_WIDTHS[right.id];
+  const maxValue =
+    value != null && rightWidth != null
+      ? Math.round(value + rightWidth - Math.min(rightMin, rightWidth))
+      : undefined;
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`调整「${left.label}」与「${right.label}」列宽`}
+      aria-valuemin={Math.round(Math.min(leftMin, value ?? leftMin))}
+      aria-valuemax={maxValue}
+      aria-valuenow={value == null ? undefined : Math.round(value)}
+      aria-valuetext={value == null ? undefined : `${Math.round(value)} 像素`}
+      data-column-resizer={left.id}
+      tabIndex={0}
+      title={`${left.label} / ${right.label} 列宽：拖动调整，双击恢复默认，方向键微调`}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const startWidths = captureWidths();
+        dragRef.current = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startWidths,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.currentTarget.focus({ preventScroll: true });
+        setDragging(true);
+        document.body.classList.add("is-resizing-columns");
+      }}
+      onPointerMove={(event) => {
+        const drag = dragRef.current;
+        if (!drag || drag.pointerId !== event.pointerId) return;
+        applyDelta(drag.startWidths, event.clientX - drag.startX);
+      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={() => {
+        dragRef.current = null;
+        setDragging(false);
+        document.body.classList.remove("is-resizing-columns");
+      }}
+      onDoubleClick={onReset}
+      onKeyDown={(event) => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const step = event.shiftKey
+          ? COLUMN_WIDTH_KEYBOARD_STEP * 4
+          : COLUMN_WIDTH_KEYBOARD_STEP;
+        let delta: number | null = null;
+        if (event.key === "ArrowLeft") delta = -step;
+        else if (event.key === "ArrowRight") delta = step;
+        else if (event.key === "Home") delta = -1_000_000;
+        else if (event.key === "End") delta = 1_000_000;
+        if (delta === null) return;
+        event.preventDefault();
+        applyDelta(captureWidths(), delta);
+      }}
+      className="group absolute -right-2 inset-y-0 z-20 w-2.5 cursor-col-resize touch-none select-none outline-none"
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-y-[5px] left-1/2 w-px -translate-x-1/2 rounded-full transition-colors",
+          dragging
+            ? "bg-primary"
+            : "bg-border-strong/60 group-hover:bg-primary/70 group-focus-visible:bg-primary",
+        )}
+      />
     </div>
   );
 }
