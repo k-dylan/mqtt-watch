@@ -35,8 +35,8 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={350} skipDelayDuration={150}>
-      <div className="h-screen w-screen overflow-auto bg-background text-foreground">
-        <div className="flex h-full min-h-[720px] min-w-[1120px] flex-col">
+      <div className="h-screen w-screen overflow-hidden bg-background text-foreground">
+        <div className="flex h-full min-w-[1120px] flex-col">
           {phase === "loading" ? (
             <BootScreen state="loading" />
           ) : phase === "error" ? (
