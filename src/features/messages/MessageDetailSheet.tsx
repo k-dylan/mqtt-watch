@@ -18,7 +18,7 @@ import { Hint } from "@/components/simple-tooltip";
 import { useApp } from "@/lib/store";
 import { copyWithToast } from "@/lib/clipboard";
 import { getPayloadView } from "@/lib/payload";
-import { formatBytes, formatDateTime, formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import { withAlpha } from "@/lib/category-colors";
 import { processorLabel } from "@/lib/processor-options";
 import { cn } from "@/lib/utils";
@@ -229,8 +229,8 @@ function DetailBody({ message }: { message: MessageDto }) {
       </div>
 
       {/* 正文 */}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
-        <dl className="grid grid-cols-2 gap-x-5 gap-y-2.5">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 py-4">
+        <dl className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-2.5">
           <Prop label="接收时间">
             <span className="font-mono text-[11px] tabular-nums">
               {formatDateTime(message.receivedAt)}
@@ -241,18 +241,10 @@ function DetailBody({ message }: { message: MessageDto }) {
               {connectionName}
             </span>
           </Prop>
-          <Prop label="原始字节">
-            <span className="tabular-nums">
-              {formatNumber(message.payloadBytes)} 字节
-              {message.payloadBytes >= 1024
-                ? `（${formatBytes(message.payloadBytes)}）`
-                : ""}
-            </span>
-          </Prop>
         </dl>
 
         {message.processingStatus === "error" && (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-destructive">
+          <div className="mt-4 flex shrink-0 items-start gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <div className="min-w-0 flex-1">
               <p className="text-[11.5px] font-medium">
@@ -269,7 +261,7 @@ function DetailBody({ message }: { message: MessageDto }) {
         )}
 
         {/* 来源 + 视图切换 */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {message.processingStatus === "ok" ? (
               <div
@@ -325,8 +317,8 @@ function DetailBody({ message }: { message: MessageDto }) {
         </div>
 
         {/* Payload 面板 */}
-        <div className="mt-2 overflow-hidden rounded-lg border border-border bg-code-bg">
-          <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-surface-2/50 px-3 py-1.5">
+        <div className="mt-2 flex min-h-[180px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-code-bg">
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-2/50 px-3 py-1.5">
             <span className="font-mono text-[10px] tracking-wide text-faint">
               {effectiveView === "json"
                 ? "JSON · 格式化"
@@ -354,7 +346,7 @@ function DetailBody({ message }: { message: MessageDto }) {
             </div>
           </div>
 
-          <div className="max-h-[42vh] min-h-[132px] overflow-auto p-3">
+          <div className="min-h-0 flex-1 overflow-auto p-3">
             {!view ? (
               <p className="text-[11.5px] text-muted-foreground">没有可显示的 payload。</p>
             ) : effectiveView === "json" ? (
@@ -407,7 +399,7 @@ function DetailBody({ message }: { message: MessageDto }) {
           </div>
         </div>
 
-        <p className="mt-2 text-[10px] leading-relaxed text-faint">
+        <p className="mt-2 shrink-0 text-[10px] leading-relaxed text-faint">
           {effectiveView === "json"
             ? "JSON 已按 2 空格缩进格式化；复制按钮可复制格式化文本。"
             : effectiveView === "hex"
