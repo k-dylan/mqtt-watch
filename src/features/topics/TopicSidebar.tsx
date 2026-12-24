@@ -26,7 +26,7 @@ import { formatNumber } from "@/lib/format";
 const headerIconBtn =
   "inline-flex size-5 items-center justify-center rounded-[4px] text-muted-foreground outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-35";
 
-export function TopicSidebar() {
+export function TopicSidebar({ width }: { width: number }) {
   const tree = useTopicTree();
   const topicFilter = useApp((s) => s.topicFilter);
   const connectionFilter = useApp((s) => s.connectionFilter);
@@ -78,8 +78,10 @@ export function TopicSidebar() {
 
   return (
     <aside
+      id="topics-pane"
       aria-label="Topic 列表"
-      className="flex w-[240px] shrink-0 flex-col border-r border-border bg-panel"
+      style={{ width }}
+      className="flex shrink-0 flex-col border-r border-border bg-panel"
     >
       <div className="flex shrink-0 items-start justify-between gap-1 px-3 pb-1.5 pt-2.5">
         <div className="min-w-0">

@@ -5,11 +5,9 @@ import { AppDialogs } from "@/components/AppDialogs";
 import { BootScreen } from "@/components/BootScreen";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { WorkspaceLayout } from "@/components/WorkspaceLayout";
 import { useResolvedTheme } from "@/hooks/useTheme";
 import { useApp } from "@/lib/store";
-import { ConnectionsSidebar } from "@/features/connections/ConnectionsSidebar";
-import { TopicSidebar } from "@/features/topics/TopicSidebar";
-import { MessageArea } from "@/features/messages/MessageArea";
 
 const TOAST_STYLE = {
   "--normal-bg": "var(--surface)",
@@ -44,11 +42,7 @@ export default function App() {
           ) : (
             <>
               <AppBar />
-              <main className="flex min-h-0 flex-1">
-                <ConnectionsSidebar />
-                <TopicSidebar />
-                <MessageArea />
-              </main>
+              <WorkspaceLayout />
               <AppDialogs />
             </>
           )}

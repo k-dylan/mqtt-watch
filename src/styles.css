@@ -278,6 +278,13 @@
   background: transparent;
 }
 
+/* 拖动三栏分隔条期间，整个页面保持 resize 光标并禁止选中文本 */
+body.is-resizing-panes,
+body.is-resizing-panes * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 /* ------------------------------------------------------------------ */
 /* 工具类与动画                                                          */
 /* ------------------------------------------------------------------ */

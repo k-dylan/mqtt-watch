@@ -29,15 +29,14 @@ import type { ConnectionRecord } from "@/lib/types";
 const iconActionClass =
   "inline-flex size-6 items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45";
 
-export function ConnectionsSidebar() {
+export function ConnectionsSidebar({ width }: { width: number }) {
   const collapsed = useApp((s) => s.sidebarCollapsed);
   return (
     <aside
+      id="services-pane"
       aria-label="服务"
-      className={cn(
-        "flex shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200 ease-out",
-        collapsed ? "w-[52px]" : "w-[232px]",
-      )}
+      style={{ width }}
+      className="flex shrink-0 flex-col border-r border-border bg-sidebar"
     >
       {collapsed ? <CollapsedSidebar /> : <ExpandedSidebar />}
     </aside>
