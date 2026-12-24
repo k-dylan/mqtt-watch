@@ -3,6 +3,8 @@ mod categories;
 mod commands;
 mod models;
 mod mqtt;
+#[cfg(target_os = "macos")]
+mod native_context_menu;
 mod processors;
 mod state;
 mod storage;
@@ -23,6 +25,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            native_context_menu::install_native_context_menu_guard();
+
             let sink: Arc<dyn EventSink> = Arc::new(TauriEventSink::new(app.handle().clone()));
             let passwords: Arc<dyn PasswordStore> = Arc::new(KeychainPasswordStore);
 

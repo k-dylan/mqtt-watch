@@ -2105,6 +2105,8 @@ dependencies = [
  "chrono",
  "flate2",
  "keyring",
+ "objc2",
+ "objc2-app-kit",
  "rumqttc",
  "serde",
  "serde_json",

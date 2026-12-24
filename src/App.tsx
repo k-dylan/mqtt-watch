@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WorkspaceLayout } from "@/components/WorkspaceLayout";
 import { useResolvedTheme } from "@/hooks/useTheme";
+import { installNativeContextMenuGuard } from "@/lib/native-context-menu";
 import { useApp } from "@/lib/store";
 
 const TOAST_STYLE = {
@@ -30,6 +31,8 @@ export default function App() {
   useEffect(() => {
     void useApp.getState().initApp();
   }, []);
+
+  useEffect(() => installNativeContextMenuGuard(), []);
 
   return (
     <TooltipProvider delayDuration={350} skipDelayDuration={150}>
