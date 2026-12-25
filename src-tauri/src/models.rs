@@ -41,6 +41,19 @@ pub enum ThemePreference {
     Dark,
 }
 
+/// Interface language preference. `System` resolves to Simplified Chinese on
+/// Chinese systems and English everywhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum LanguagePreference {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "zh-CN")]
+    ZhCn,
+    #[serde(rename = "en-US")]
+    EnUs,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
 pub enum UiFontPreference {
@@ -69,6 +82,8 @@ pub struct Preferences {
     #[serde(default)]
     pub theme: ThemePreference,
     #[serde(default)]
+    pub language: LanguagePreference,
+    #[serde(default)]
     pub ui_font: UiFontPreference,
     #[serde(default = "default_ui_font_size")]
     pub ui_font_size: f64,
@@ -95,6 +110,7 @@ impl Default for Preferences {
         Self {
             message_limit_per_connection: DEFAULT_MESSAGE_LIMIT,
             theme: ThemePreference::System,
+            language: LanguagePreference::System,
             ui_font: UiFontPreference::System,
             ui_font_size: DEFAULT_UI_FONT_SIZE,
             mono_font: MonoFontPreference::System,
@@ -557,6 +573,7 @@ mod tests {
         let prefs = Preferences::default();
         assert_eq!(prefs.message_limit_per_connection, 20_000);
         assert_eq!(prefs.theme, ThemePreference::System);
+        assert_eq!(prefs.language, LanguagePreference::System);
         let input: ConnectionInput = serde_json::from_str("{}").unwrap();
         assert_eq!(input.keep_alive_secs, 60);
         assert_eq!(input.mqtt_version, MqttVersion::V311);
@@ -564,6 +581,33 @@ mod tests {
         assert!(input.auto_reconnect);
         assert!(!input.tls);
         assert!(input.password.is_none());
+    }
+
+    #[test]
+    fn language_preference_round_trips_and_old_state_defaults_to_system() {
+        for (preference, expected) in [
+            (LanguagePreference::System, "\"system\""),
+            (LanguagePreference::ZhCn, "\"zh-CN\""),
+            (LanguagePreference::EnUs, "\"en-US\""),
+        ] {
+            assert_eq!(serde_json::to_string(&preference).unwrap(), expected);
+            let parsed: LanguagePreference = serde_json::from_str(expected).unwrap();
+            assert_eq!(parsed, preference);
+        }
+
+        let old = serde_json::json!({
+            "messageLimitPerConnection": 20000,
+            "theme": "system",
+            "uiFont": "system",
+            "uiFontSize": 12.0,
+            "monoFont": "system",
+            "monoFontSize": 11.5,
+        });
+        let preferences: Preferences = serde_json::from_value(old).unwrap();
+        assert_eq!(preferences.language, LanguagePreference::System);
+
+        let value = serde_json::to_value(&preferences).unwrap();
+        assert_eq!(value["language"], "system");
     }
 
     #[test]

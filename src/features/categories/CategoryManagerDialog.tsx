@@ -23,6 +23,7 @@ import { useApp } from "@/lib/store";
 import { CATEGORY_COLORS } from "@/lib/category-colors";
 import { handleRadioGroupKeyDown } from "@/lib/a11y";
 import { cn, generateId } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import {
   categoryRuleValues,
   draftFromCategory,
@@ -32,6 +33,7 @@ import {
 } from "./category-draft";
 
 export function CategoryManagerDialog({ createNew = false }: { createNew?: boolean }) {
+  const t = useT();
   const categories = useApp((s) => s.categories);
 
   const initialTarget: string | "new" =
@@ -86,9 +88,9 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
   const requestClose = () => {
     if (dirty) {
       useApp.getState().openConfirm({
-        title: "放弃未保存的分类修改？",
-        description: "当前分类有尚未保存的修改，关闭分类管理后将丢失。",
-        confirmLabel: "放弃修改并关闭",
+        title: t("放弃未保存的分类修改？"),
+        description: t("当前分类有尚未保存的修改，关闭分类管理后将丢失。"),
+        confirmLabel: t("放弃修改并关闭"),
         destructive: true,
         onConfirm: () => {
           useApp.getState().closeDialog();
@@ -133,7 +135,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
     // 与渲染共用同一份纯函数校验；空行忽略、仅无任何非空规则时给出「至少一条」。
     const validation = validateCategoryDraft(draft);
     if (!validation.valid) {
-      setSubmitError("请先修正标红的字段，再保存分类。");
+      setSubmitError(t("请先修正标红的字段，再保存分类。"));
       return;
     }
     const name = draft.name.trim();
@@ -157,7 +159,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
       setAttempted(false);
       setSubmitError(null);
     } else {
-      setSubmitError(result.error ?? "保存分类失败，请重试。");
+      setSubmitError(result.error ?? t("保存分类失败，请重试。"));
     }
   };
 
@@ -166,11 +168,12 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
     const cat = categories.find((c) => c.id === selectedId);
     if (!cat) return;
     useApp.getState().openConfirm({
-      title: `删除分类「${cat.name}」？`,
+      title: t("删除分类「{name}」？", { name: cat.name }),
       description:
-        "删除后，当前缓冲内的报文会立即按剩余规则重新归类；不会删除任何报文、订阅或连接。此操作不可撤销。" +
-        (dirty ? "\n当前未保存的修改也会一并丢弃。" : ""),
-      confirmLabel: "删除分类",
+        t(
+          "删除后，当前缓冲内的报文会立即按剩余规则重新归类；不会删除任何报文、订阅或连接。此操作不可撤销。",
+        ) + (dirty ? t("\n当前未保存的修改也会一并丢弃。") : ""),
+      confirmLabel: t("删除分类"),
       destructive: true,
       onConfirm: async () => {
         const result = await useApp.getState().deleteCategory(cat.id);
@@ -204,10 +207,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
         hideClose={submitting}
       >
         <DialogHeader>
-          <DialogTitle>分类管理</DialogTitle>
+          <DialogTitle>{t("分类管理")}</DialogTitle>
           <DialogDescription>
-            分类全局共用，按 MQTT topic 规则自动归类报文。新增、修改或删除分类只影响查看与筛选，不会改动
-            MQTT 订阅，也不会删除报文。
+            {t(
+              "分类全局共用，按 MQTT topic 规则自动归类报文。新增、修改或删除分类只影响查看与筛选，不会改动 MQTT 订阅，也不会删除报文。",
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -216,19 +220,20 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
           <div className="flex w-full shrink-0 flex-col border-b border-border sm:w-[236px] sm:border-b-0 sm:border-r">
             <div className="flex items-center justify-between px-3 pb-2 pt-3">
               <span className="text-10-5 font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                全部分类 <span className="tabular-nums text-faint">{categories.length}</span>
+                {t("全部分类")}{" "}
+                <span className="tabular-nums text-faint">{categories.length}</span>
               </span>
               <Button size="xs" variant="outline" onClick={() => requestSelect("new")}>
                 <Plus className="size-3" />
-                新建
+                {t("新建")}
               </Button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
               {categories.length === 0 && selectedId !== "new" ? (
                 <div className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-10-5 leading-relaxed text-muted-foreground">
-                  还没有分类。
+                  {t("还没有分类。")}
                   <br />
-                  新建一个分类，按 topic 自动归类报文。
+                  {t("新建一个分类，按 topic 自动归类报文。")}
                 </div>
               ) : (
                 <div className="flex flex-col gap-0.5">
@@ -260,7 +265,10 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                             {cat.name}
                           </span>
                           <span className="mt-0.5 block truncate text-10 text-faint">
-                            {cat.filters.length} 条规则 · {cat.filters[0] ?? "—"}
+                            {t("{count} 条规则 · {filter}", {
+                              count: cat.filters.length,
+                              filter: cat.filters[0] ?? "—",
+                            })}
                           </span>
                         </span>
                         {active && (
@@ -276,9 +284,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-12 font-medium text-foreground">
-                          新建分类
+                          {t("新建分类")}
                         </span>
-                        <span className="mt-0.5 block text-10 text-faint">尚未保存</span>
+                        <span className="mt-0.5 block text-10 text-faint">
+                          {t("尚未保存")}
+                        </span>
                       </span>
                     </div>
                   )}
@@ -296,10 +306,10 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                     <AlertTriangle className="size-4" />
                   </span>
                   <p className="text-12 font-medium text-foreground">
-                    当前分类有未保存的修改
+                    {t("当前分类有未保存的修改")}
                   </p>
                   <p className="max-w-[280px] text-11 leading-relaxed text-muted-foreground">
-                    切换后会丢失这些修改。可以继续编辑后保存，或放弃修改并切换。
+                    {t("切换后会丢失这些修改。可以继续编辑后保存，或放弃修改并切换。")}
                   </p>
                   <div className="mt-1.5 flex items-center gap-2">
                     <Button
@@ -307,14 +317,14 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                       variant="outline"
                       onClick={() => setPendingSwitch(null)}
                     >
-                      继续编辑
+                      {t("继续编辑")}
                     </Button>
                     <Button
                       size="sm"
                       variant="destructive"
                       onClick={() => loadTarget(pendingSwitch)}
                     >
-                      放弃修改并切换
+                      {t("放弃修改并切换")}
                     </Button>
                   </div>
                 </div>
@@ -322,12 +332,12 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-12-5 font-semibold text-foreground">
-                      {selectedId === "new" ? "新建分类" : "编辑分类"}
+                      {selectedId === "new" ? t("新建分类") : t("编辑分类")}
                     </h3>
                     {dirty && (
                       <span className="inline-flex items-center gap-1.5 text-10-5 text-warn">
                         <span className="size-1.5 rounded-full bg-warn" aria-hidden="true" />
-                        有未保存的修改
+                        {t("有未保存的修改")}
                       </span>
                     )}
                   </div>
@@ -336,7 +346,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                     {/* 名称 */}
                     <div>
                       <Label htmlFor="category-name" className="text-11-5">
-                        名称
+                        {t("名称")}
                       </Label>
                       <Input
                         id="category-name"
@@ -345,7 +355,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                           setDraft((prev) => ({ ...prev, name: event.target.value }));
                           if (submitError) setSubmitError(null);
                         }}
-                        placeholder="例如 告警 / 状态 / 设备心跳"
+                        placeholder={t("例如 告警 / 状态 / 设备心跳")}
                         maxLength={40}
                         autoComplete="off"
                         spellCheck={false}
@@ -364,11 +374,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                     {/* 颜色色板 */}
                     <div>
                       <span className="text-11-5 font-medium leading-none text-foreground">
-                        颜色
+                        {t("颜色")}
                       </span>
                       <div
                         role="radiogroup"
-                        aria-label="分类颜色"
+                        aria-label={t("分类颜色")}
                         onKeyDown={handleRadioGroupKeyDown}
                         className="mt-2 flex flex-wrap items-center gap-2"
                       >
@@ -381,8 +391,8 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                               type="button"
                               role="radio"
                               aria-checked={active}
-                              aria-label={`${color.label} ${color.value}`}
-                              title={`${color.label} ${color.value}`}
+                              aria-label={`${t(color.labelKey)} ${color.value}`}
+                              title={`${t(color.labelKey)} ${color.value}`}
                               onClick={() =>
                                 setDraft((prev) => ({ ...prev, color: color.value }))
                               }
@@ -405,7 +415,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                         })}
                       </div>
                       <p className="mt-2 text-10 leading-relaxed text-faint">
-                        颜色用于分类筛选条、分类列与详情标记；色值为 #RRGGBB。
+                        {t("颜色用于分类筛选条、分类列与详情标记；色值为 #RRGGBB。")}
                       </p>
                     </div>
 
@@ -413,9 +423,9 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-11-5 font-medium leading-none text-foreground">
-                          匹配规则（topic filter）
+                          {t("匹配规则（topic filter）")}
                         </span>
-                        <span className="text-10 text-faint">任一规则命中即归入</span>
+                        <span className="text-10 text-faint">{t("任一规则命中即归入")}</span>
                       </div>
 
                       <div className="mt-2 space-y-1.5">
@@ -432,10 +442,10 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                                   }
                                   placeholder={
                                     index === 0
-                                      ? "例如 factory/+/alarm 或 devices/#"
-                                      : "再添加一条匹配规则"
+                                      ? t("例如 factory/+/alarm 或 devices/#")
+                                      : t("再添加一条匹配规则")
                                   }
-                                  aria-label={`匹配规则 ${index + 1}`}
+                                  aria-label={t("匹配规则 {index}", { index: index + 1 })}
                                   aria-invalid={err ? true : undefined}
                                   aria-describedby={
                                     err ? `category-rule-${row.key}-error` : undefined
@@ -444,10 +454,12 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                                   autoComplete="off"
                                   className={cn(inputClass, "h-8")}
                                 />
-                                <Hint label="删除该规则">
+                                <Hint label={t("删除该规则")}>
                                   <button
                                     type="button"
-                                    aria-label={`删除匹配规则 ${index + 1}`}
+                                    aria-label={t("删除匹配规则 {index}", {
+                                      index: index + 1,
+                                    })}
                                     onClick={() => removeFilter(row.key)}
                                     className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-destructive-soft hover:text-destructive focus-visible:ring-2 focus-visible:ring-ring/45"
                                   >
@@ -489,12 +501,13 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                         onClick={addFilter}
                       >
                         <Plus className="size-3" />
-                        添加规则
+                        {t("添加规则")}
                       </Button>
 
                       <p className="mt-2 text-10 leading-relaxed text-faint">
-                        采用 MQTT topic filter 语义：+ 匹配单级，# 匹配多级（只能位于最后一级）；
-                        输入时会即时校验并标出位置。分类只按 topic 匹配，不看 payload。
+                        {t(
+                          "采用 MQTT topic filter 语义：+ 匹配单级，# 匹配多级（只能位于最后一级）；输入时会即时校验并标出位置。分类只按 topic 匹配，不看 payload。",
+                        )}
                       </p>
                     </div>
 
@@ -523,11 +536,13 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
               disabled={submitting}
             >
               <Trash2 className="size-3.5" />
-              删除分类
+              {t("删除分类")}
             </Button>
           ) : (
             <span className="text-10 text-faint">
-              {selectedId === "new" ? "新建分类（尚未保存）" : "未选择分类"}
+              {selectedId === "new"
+                ? t("新建分类（尚未保存）")
+                : t("未选择分类")}
             </span>
           )}
           <div className="flex-1" />
@@ -537,7 +552,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
             onClick={requestClose}
             disabled={submitting}
           >
-            关闭
+            {t("关闭")}
           </Button>
           <Button
             size="sm"
@@ -545,7 +560,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
             disabled={submitting || pendingSwitch !== null}
           >
             {submitting && <Loader2 className="size-3.5 animate-spin" />}
-            保存分类
+            {t("保存分类")}
           </Button>
         </DialogFooter>
       </DialogContent>

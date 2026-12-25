@@ -9,6 +9,7 @@ import type {
   TopicFilter,
 } from "./types";
 import { topicFilterToText } from "./topic-filter";
+import { t } from "./i18n";
 
 export type ExportFilterContext = {
   connectionFilter: string | null;
@@ -65,7 +66,7 @@ export async function chooseExportPath(
 ): Promise<string | null> {
   if (isMockMode()) {
     const guess = window.prompt(
-      "演示模式（?mock=1）：输入导出文件名。不会真的写入磁盘，将触发浏览器下载。",
+      t("演示模式（?mock=1）：输入导出文件名。不会真的写入磁盘，将触发浏览器下载。"),
       defaultFilename,
     );
     if (guess === null) return null;
@@ -73,14 +74,14 @@ export async function chooseExportPath(
     return ensureExportExtension(name, format);
   }
   if (!isTauriRuntime()) {
-    throw new Error("未检测到 Tauri 运行环境，无法打开系统保存对话框。");
+    throw new Error(t("未检测到 Tauri 运行环境，无法打开系统保存对话框。"));
   }
   const path = await save({
-    title: "导出报文",
+    title: t("导出报文"),
     defaultPath: defaultFilename,
     filters: [
       {
-        name: format === "json" ? "JSON 文件" : "CSV 文件",
+        name: format === "json" ? t("JSON 文件") : t("CSV 文件"),
         extensions: [format],
       },
     ],

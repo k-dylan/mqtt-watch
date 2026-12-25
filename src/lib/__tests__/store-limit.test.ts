@@ -79,6 +79,7 @@ function resetStore(limit: number): void {
     preferences: {
       messageLimitPerConnection: limit,
       theme: "system",
+      language: "system",
       ...DEFAULT_TYPOGRAPHY,
     },
     messages: [],
@@ -388,6 +389,7 @@ async function main(): Promise<void> {
       preferences: {
         messageLimitPerConnection: 4,
         theme: "system",
+        language: "system",
         ...DEFAULT_TYPOGRAPHY,
       },
     });

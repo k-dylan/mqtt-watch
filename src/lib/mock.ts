@@ -6,6 +6,7 @@
  */
 import { base64ToBytes } from "./payload";
 import { MAX_PUBLISH_PACKET_BYTES, validatePublishTopic } from "./publish";
+import { setLanguagePreference, t } from "./i18n";
 import {
   DEFAULT_TYPOGRAPHY,
   isMonoFontSize,
@@ -82,11 +83,11 @@ async function runChain(chain: ProcessorStep[], raw: Uint8Array): Promise<ChainR
       if (step.kind === "base64") {
         const text = new TextDecoder().decode(data).replace(/\s+/g, "");
         const decoded = base64ToBytes(text);
-        if (!decoded) throw new Error("不是合法的 Base64 文本");
+        if (!decoded) throw new Error(t("不是合法的 Base64 文本"));
         data = decoded;
       } else if (step.kind === "hex") {
         const decoded = hexTextToBytes(new TextDecoder().decode(data));
-        if (!decoded) throw new Error("HEX 文本包含非法字符或长度为奇数");
+        if (!decoded) throw new Error(t("HEX 文本包含非法字符或长度为奇数"));
         data = decoded;
       } else {
         data = await gzipDecompress(data);
@@ -97,8 +98,8 @@ async function runChain(chain: ProcessorStep[], raw: Uint8Array): Promise<ChainR
         status: "error",
         error:
           step.kind === "gzip"
-            ? "gzip 解压失败：数据不是合法的 gzip 格式或已损坏"
-            : `${step.kind} 处理失败：${reason}`,
+            ? t("gzip 解压失败：数据不是合法的 gzip 格式或已损坏")
+            : t("{kind} 处理失败：{reason}", { kind: step.kind, reason }),
       };
     }
   }
@@ -162,6 +163,7 @@ export class MockBackend {
   private preferences: Preferences = {
     messageLimitPerConnection: 20000,
     theme: "system",
+    language: "system",
     ...DEFAULT_TYPOGRAPHY,
   };
   private messages: MessageDto[] = [];
@@ -266,7 +268,7 @@ export class MockBackend {
       connectionId: MOCK_LINE,
       status: "reconnecting",
       error:
-        "连接被 broker 重置：Connection reset by peer（演示数据）。正在按 1s → 2s → 4s 退避重连。",
+        t("连接被 broker 重置：Connection reset by peer（演示数据）。正在按 1s → 2s → 4s 退避重连。"),
       retryInMs: 2000,
     });
     this.statuses.set("conn-gw", {
@@ -771,7 +773,7 @@ export class MockBackend {
       input.cleanSession !== conn.cleanSession ||
       input.autoReconnect !== conn.autoReconnect;
     if (changed) {
-      throw new Error("服务已连接或正在连接，连接参数已锁定；请先断开连接再修改。");
+      throw new Error(t("服务已连接或正在连接，连接参数已锁定；请先断开连接再修改。"));
     }
   }
 
@@ -804,7 +806,7 @@ export class MockBackend {
   private async saveConnection(input: ConnectionInput): Promise<ConnectionRecord> {
     if (input.id) {
       const existing = this.connections.find((c) => c.id === input.id);
-      if (!existing) throw new Error("服务不存在或已被删除。");
+      if (!existing) throw new Error(t("服务不存在或已被删除。"));
       this.assertEditable(existing, input);
       const locked = this.statuses.get(existing.id)?.status !== "disconnected";
       const updated: ConnectionRecord = {
@@ -872,19 +874,23 @@ export class MockBackend {
   /** 演示发布：不做真实网络；有匹配订阅时把原字节回放进报文缓冲。 */
   private async publishMessage(input: PublishInput): Promise<null> {
     const conn = this.connections.find((candidate) => candidate.id === input.connectionId);
-    if (!conn) throw new Error(`连接不存在：${input.connectionId}`);
+    if (!conn) throw new Error(t("连接不存在：{id}", { id: input.connectionId }));
     if (this.statuses.get(conn.id)?.status !== "connected") {
-      throw new Error(`服务「${conn.name}」当前未连接，报文未发送。请先连接后再试。`);
+      throw new Error(
+        t("服务「{name}」当前未连接，报文未发送。请先连接后再试。", {
+          name: conn.name,
+        }),
+      );
     }
     const topicError = validatePublishTopic(input.topic);
     if (topicError) throw new Error(topicError);
     if (!Number.isInteger(input.qos) || input.qos < 0 || input.qos > 2) {
-      throw new Error(`QoS 必须为 0、1 或 2（当前：${String(input.qos)}）`);
+      throw new Error(t("QoS 必须为 0、1 或 2（当前：{qos}）", { qos: input.qos }));
     }
     const raw = base64ToBytes(input.payloadBase64);
-    if (raw === null) throw new Error("payload 的 Base64 数据无法解码");
+    if (raw === null) throw new Error(t("payload 的 Base64 数据无法解码"));
     if (textBytes(input.topic).length + raw.length + 64 > MAX_PUBLISH_PACKET_BYTES) {
-      throw new Error("payload 过大：Topic 与 payload 合计超过 32 MiB 报文上限");
+      throw new Error(t("payload 过大：Topic 与 payload 合计超过 32 MiB 报文上限"));
     }
 
     if (conn.subscriptions.some((sub) => mockFilterMatches(sub.filter, input.topic))) {
@@ -905,7 +911,7 @@ export class MockBackend {
 
   private async connectConnection(id: string): Promise<null> {
     const conn = this.connections.find((c) => c.id === id);
-    if (!conn) throw new Error("服务不存在或已被删除。");
+    if (!conn) throw new Error(t("服务不存在或已被删除。"));
     this.clearTimers(id);
     this.stopGenerator(id);
     const seq = (this.connectSeq.get(id) ?? 0) + 1;
@@ -923,7 +929,7 @@ export class MockBackend {
             this.emit("subscription-error", {
               connectionId: id,
               filter: sub.filter,
-              error: "SUBACK 返回 0x80：未授权访问该 topic",
+              error: t("SUBACK 返回 0x80：未授权访问该 topic"),
             });
           },
           380,
@@ -943,12 +949,14 @@ export class MockBackend {
 
   private async saveCategory(input: CategoryInput): Promise<Category> {
     const name = input.name.trim();
-    if (!name) throw new Error("分类名称不能为空。");
-    if (!/^#[0-9a-fA-F]{6}$/.test(input.color)) throw new Error("分类颜色需为 #RRGGBB 格式。");
+    if (!name) throw new Error(t("分类名称不能为空。"));
+    if (!/^#[0-9a-fA-F]{6}$/.test(input.color)) {
+      throw new Error(t("分类颜色需为 #RRGGBB 格式。"));
+    }
     let saved: Category;
     if (input.id) {
       const existing = this.categories.find((c) => c.id === input.id);
-      if (!existing) throw new Error("分类不存在或已被删除。");
+      if (!existing) throw new Error(t("分类不存在或已被删除。"));
       saved = { id: existing.id, name, color: input.color, filters: input.filters.map((f) => f.trim()).filter(Boolean) };
       this.categories = this.categories.map((c) => (c.id === saved.id ? saved : c));
     } else {
@@ -976,15 +984,31 @@ export class MockBackend {
       preferences.messageLimitPerConnection < 1000 ||
       preferences.messageLimitPerConnection > 100000
     ) {
-      throw new Error("每连接报文上限需为 1,000–100,000 之间的整数。");
+      throw new Error(t("每连接报文上限需为 1,000–100,000 之间的整数。"));
     }
     if (!isUiFontSize(preferences.uiFontSize)) {
-      throw new Error("界面字号不在可选范围内。");
+      throw new Error(t("界面字号不在可选范围内。"));
     }
     if (!isMonoFontSize(preferences.monoFontSize)) {
-      throw new Error("报文/代码字号不在可选范围内。");
+      throw new Error(t("报文/代码字号不在可选范围内。"));
     }
+    const languageChanged = this.preferences.language !== preferences.language;
     this.preferences = { ...preferences };
+    if (languageChanged) {
+      // Match the real backend: locale is applied before derived messages are
+      // rebuilt, so cached processing errors switch language immediately.
+      setLanguagePreference(preferences.language);
+      for (const conn of this.connections) await this.recomputeProcessing(conn.id);
+      const line = this.statuses.get(MOCK_LINE);
+      if (line?.status === "reconnecting" && line.error) {
+        this.setStatus(
+          MOCK_LINE,
+          "reconnecting",
+          t("连接被 broker 重置：Connection reset by peer（演示数据）。正在按 1s → 2s → 4s 退避重连。"),
+          line.retryInMs ?? 2000,
+        );
+      }
+    }
     for (const conn of this.connections) this.enforceLimit(conn.id);
     return { ...this.preferences };
   }
@@ -1123,7 +1147,7 @@ export class MockBackend {
       case "export_messages":
         return this.exportMessages(args.request as ExportRequest);
       default:
-        throw new Error(`演示后端未实现命令：${command}`);
+        throw new Error(t("演示后端未实现命令：{command}", { command }));
     }
   }
 }

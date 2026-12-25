@@ -15,12 +15,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useApp } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 import { groupConnectionsByRuntime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ThemePreference } from "@/lib/types";
 import { THEME_OPTIONS } from "@/lib/theme-options";
 
 export function AppBar() {
+  const t = useT();
   const connections = useApp((s) => s.connections);
   const runtimes = useApp((s) => s.runtimes);
 
@@ -36,7 +38,7 @@ export function AppBar() {
           MQTT Watch
         </span>
         <span className="hidden text-10-5 tracking-wide text-faint sm:inline">
-          MQTT 观察器
+          {t("MQTT 观察器")}
         </span>
       </div>
 
@@ -47,7 +49,7 @@ export function AppBar() {
         className="flex h-full shrink-0 items-center gap-1.5 border-b-2 border-primary px-1.5 text-12 font-medium text-foreground"
       >
         <Radio className="size-3.5 text-primary" />
-        报文监听
+        {t("报文监听")}
       </div>
 
       <div className="flex-1" />
@@ -55,7 +57,10 @@ export function AppBar() {
       {connections.length > 0 && (
         <div
           className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface/70 px-2.5 py-[3px] text-10-5 text-muted-foreground"
-          title={`${connectedCount} 个服务已连接，共 ${connections.length} 个服务`}
+          title={t("{connected} 个服务已连接，共 {total} 个服务", {
+            connected: connectedCount,
+            total: connections.length,
+          })}
         >
           <span
             aria-hidden="true"
@@ -67,21 +72,26 @@ export function AppBar() {
             )}
           />
           <span className="tabular-nums">
-            {connectedCount}/{connections.length} 已连接
+            {t("{connected}/{total} 已连接", {
+              connected: connectedCount,
+              total: connections.length,
+            })}
           </span>
           {reconnectingCount > 0 && (
-            <span className="tabular-nums text-warn">· {reconnectingCount} 重连中</span>
+            <span className="tabular-nums text-warn">
+              {t("· {count} 重连中", { count: reconnectingCount })}
+            </span>
           )}
         </div>
       )}
 
       <ThemeMenu />
 
-      <Hint label="设置">
+      <Hint label={t("设置")}>
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label="设置"
+          aria-label={t("设置")}
           onClick={() => useApp.getState().openSettingsDialog()}
         >
           <Settings className="size-4" />
@@ -92,6 +102,7 @@ export function AppBar() {
 }
 
 function ThemeMenu() {
+  const t = useT();
   const theme = useApp((s) => s.preferences.theme);
   const current = THEME_OPTIONS.find((option) => option.value === theme) ?? THEME_OPTIONS[0];
   const Icon = current.icon;
@@ -103,15 +114,15 @@ function ThemeMenu() {
           variant="ghost"
           size="sm"
           className="h-7 shrink-0 gap-1.5 px-2 text-11-5 text-muted-foreground hover:text-foreground"
-          aria-label={`主题：${current.label}`}
+          aria-label={t("主题：{name}", { name: t(current.labelKey) })}
         >
           <Icon className="size-3.5" />
-          <span className="hidden md:inline">{current.label}</span>
+          <span className="hidden md:inline">{t(current.labelKey)}</span>
           <ChevronDown className="size-3 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-[178px]">
-        <DropdownMenuLabel>外观主题</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("外观主题")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={theme}
           onValueChange={(value) =>
@@ -123,7 +134,7 @@ function ThemeMenu() {
             return (
               <DropdownMenuRadioItem key={option.value} value={option.value}>
                 <OptionIcon className="size-3.5 text-muted-foreground" />
-                {option.label}
+                {t(option.labelKey)}
               </DropdownMenuRadioItem>
             );
           })}

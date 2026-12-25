@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useApp } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 import { cn, errorMessage } from "@/lib/utils";
 
 /**
@@ -18,6 +19,7 @@ import { cn, errorMessage } from "@/lib/utils";
  * 使用 AlertDialog（焦点陷阱 + Esc 关闭）；确认回调可异步，执行期间按钮显示 loading。
  */
 export function ConfirmDialog() {
+  const t = useT();
   const confirm = useApp((s) => s.confirm);
   const closeConfirm = useApp((s) => s.closeConfirm);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export function ConfirmDialog() {
     try {
       await confirm.onConfirm();
     } catch (err) {
-      toast.error("操作失败", { description: errorMessage(err) });
+      toast.error(t("操作失败"), { description: errorMessage(err) });
     } finally {
       setBusy(false);
       closeConfirm();
@@ -76,7 +78,7 @@ export function ConfirmDialog() {
             <div className="mt-5 flex items-center justify-end gap-2">
               <AlertDialogCancel asChild>
                 <Button variant="outline" size="sm" disabled={busy}>
-                  {confirm.cancelLabel ?? "取消"}
+                  {confirm.cancelLabel ?? t("取消")}
                 </Button>
               </AlertDialogCancel>
               <AlertDialogAction asChild>
@@ -90,7 +92,7 @@ export function ConfirmDialog() {
                   }}
                 >
                   {busy && <Loader2 className="size-3.5 animate-spin" />}
-                  {confirm.confirmLabel ?? "确认"}
+                  {confirm.confirmLabel ?? t("确认")}
                 </Button>
               </AlertDialogAction>
             </div>

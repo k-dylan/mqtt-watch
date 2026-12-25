@@ -1,4 +1,5 @@
 import type { MonoFontPreference, Preferences, UiFontPreference } from "./types";
+import type { MessageKey } from "./i18n";
 
 /** 文字样式偏好的默认值；与 Rust 侧 `Preferences::default()` 保持一致。 */
 export const DEFAULT_UI_FONT_SIZE = 12;
@@ -7,18 +8,18 @@ export const DEFAULT_MONO_FONT_SIZE = 11.5;
 export const UI_FONT_SIZE_OPTIONS = [11, 12, 13, 14] as const;
 export const MONO_FONT_SIZE_OPTIONS = [10, 11, 11.5, 12, 13, 14, 15, 16] as const;
 
-export const UI_FONT_OPTIONS: { value: UiFontPreference; label: string }[] = [
-  { value: "system", label: "系统默认" },
-  { value: "pingfang", label: "苹方" },
-  { value: "songti", label: "宋体" },
-  { value: "kaiti", label: "楷体" },
+export const UI_FONT_OPTIONS: { value: UiFontPreference; labelKey: MessageKey }[] = [
+  { value: "system", labelKey: "系统默认" },
+  { value: "pingfang", labelKey: "苹方" },
+  { value: "songti", labelKey: "宋体" },
+  { value: "kaiti", labelKey: "楷体" },
 ];
 
-export const MONO_FONT_OPTIONS: { value: MonoFontPreference; label: string }[] = [
-  { value: "system", label: "系统等宽" },
-  { value: "sf-mono", label: "SF Mono" },
-  { value: "menlo", label: "Menlo" },
-  { value: "monaco", label: "Monaco" },
+export const MONO_FONT_OPTIONS: { value: MonoFontPreference; labelKey: MessageKey }[] = [
+  { value: "system", labelKey: "系统等宽" },
+  { value: "sf-mono", labelKey: "SF Mono" },
+  { value: "menlo", labelKey: "Menlo" },
+  { value: "monaco", labelKey: "Monaco" },
 ];
 
 /**

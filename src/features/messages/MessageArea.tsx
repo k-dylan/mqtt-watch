@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useApp } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 import { useScopedMessages, useVisibleMessages } from "@/hooks/useMessages";
 import { CategoryStrip } from "@/features/categories/CategoryStrip";
 import { MessageAlerts, MessagePausedBar } from "./MessageAlerts";
@@ -18,6 +19,7 @@ import { useMessageColumns } from "./useMessageColumns";
  * 头部、告警条、空状态、状态栏、自动跟随逻辑分别在各自模块。
  */
 export function MessageArea() {
+  const t = useT();
   const visible = useVisibleMessages();
   const scoped = useScopedMessages();
   const messagesStatus = useApp((s) => s.messagesStatus);
@@ -61,7 +63,7 @@ export function MessageArea() {
   const showTable = messagesStatus === "ready" && visible.length > 0 && hasConnections;
 
   return (
-    <section aria-label="报文" className="flex min-w-0 flex-1 flex-col bg-panel">
+    <section aria-label={t("报文")} className="flex min-w-0 flex-1 flex-col bg-panel">
       <MessageHeader visibleCount={visible.length} scopedCount={scoped.length} />
 
       <MessageAlerts />

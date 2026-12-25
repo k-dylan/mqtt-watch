@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { useApp } from "@/lib/store";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import { MessageColumnSettings } from "./MessageColumnSettings";
 import type { MessageColumnControls } from "./useMessageColumns";
 
@@ -29,6 +30,7 @@ export function MessageToolbar({
   scopedCount: number;
   columnControls: MessageColumnControls;
 }) {
+  const t = useT();
   const keywordInput = useApp((s) => s.keywordInput);
   const paused = useApp((s) => s.paused);
   const pausedCount = useApp((s) => s.pausedCount);
@@ -57,14 +59,22 @@ export function MessageToolbar({
     const count = scopeId
       ? state.messages.filter((m) => m.connectionId === scopeId).length
       : state.messages.length;
-    const title = conn ? `清空「${conn.name}」的报文？` : "清空全部服务的报文？";
+    const title = conn
+      ? t("清空「{name}」的报文？", { name: conn.name })
+      : t("清空全部服务的报文？");
     const description = conn
-      ? `将清空「${conn.name}」的 ${formatNumber(count)} 条报文。\n\n仅清空该服务本次运行的报文缓冲，不影响连接状态、订阅与分类；清空后无法恢复。`
-      : `将清空全部服务的 ${formatNumber(count)} 条报文（当前范围为「全部服务」）。\n\n仅清空本次运行的报文缓冲，不影响连接状态、订阅与分类；清空后无法恢复。`;
+      ? t(
+          "将清空「{name}」的 {count} 条报文。\n\n仅清空该服务本次运行的报文缓冲，不影响连接状态、订阅与分类；清空后无法恢复。",
+          { name: conn.name, count: formatNumber(count) },
+        )
+      : t(
+          "将清空全部服务的 {count} 条报文（当前范围为「全部服务」）。\n\n仅清空本次运行的报文缓冲，不影响连接状态、订阅与分类；清空后无法恢复。",
+          { count: formatNumber(count) },
+        );
     state.openConfirm({
       title,
       description,
-      confirmLabel: "清空报文",
+      confirmLabel: t("清空报文"),
       destructive: true,
       onConfirm: async () => {
         await useApp.getState().clearMessages();
@@ -74,19 +84,19 @@ export function MessageToolbar({
 
   const clearDisabled = !ready || scopedCount === 0;
   const clearTitle = !ready
-    ? "报文尚未载入完成"
+    ? t("报文尚未载入完成")
     : scopedCount === 0
       ? useApp.getState().connectionFilter
-        ? "当前服务还没有可清空的报文"
-        : "还没有可清空的报文"
-      : "清空当前连接范围内的报文缓冲（会二次确认）";
+        ? t("当前服务还没有可清空的报文")
+        : t("还没有可清空的报文")
+      : t("清空当前连接范围内的报文缓冲（会二次确认）");
 
   const exportDisabled = !ready || visibleCount === 0;
   const exportTitle = !ready
-    ? "报文尚未载入完成"
+    ? t("报文尚未载入完成")
     : visibleCount === 0
-      ? "当前筛选结果为空，没有可导出的报文"
-      : "导出当前筛选结果（JSON / CSV）";
+      ? t("当前筛选结果为空，没有可导出的报文")
+      : t("导出当前筛选结果（JSON / CSV）");
 
   return (
     <div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-2.5">
@@ -102,8 +112,8 @@ export function MessageToolbar({
               clearKeyword();
             }
           }}
-          placeholder="搜索 topic 或 payload…"
-          aria-label="搜索 topic 或 payload"
+          placeholder={t("搜索 topic 或 payload…")}
+          aria-label={t("搜索 topic 或 payload")}
           spellCheck={false}
           autoComplete="off"
           className="h-8 min-w-[140px] pl-8 pr-8 text-11-5"
@@ -111,7 +121,7 @@ export function MessageToolbar({
         {keywordInput.length > 0 && (
           <button
             type="button"
-            aria-label="清除搜索关键字"
+            aria-label={t("清除搜索关键字")}
             onClick={clearKeyword}
             className="absolute right-1.5 top-1/2 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45"
           >
@@ -130,7 +140,7 @@ export function MessageToolbar({
           role="status"
         >
           <Pause className="size-3" />
-          暂停期间 {formatNumber(pausedCount)} 条
+          {t("暂停期间 {count} 条", { count: formatNumber(pausedCount) })}
         </span>
       )}
 
@@ -141,8 +151,8 @@ export function MessageToolbar({
         disabled={!ready || resuming}
         title={
           paused
-            ? "恢复并重新获取快照，补齐暂停期间的报文"
-            : "暂停列表刷新与滚动（后台继续接收并写入缓冲）"
+            ? t("恢复并重新获取快照，补齐暂停期间的报文")
+            : t("暂停列表刷新与滚动（后台继续接收并写入缓冲）")
         }
         onClick={() => {
           if (paused) void useApp.getState().resumeFeed();
@@ -161,7 +171,7 @@ export function MessageToolbar({
         ) : (
           <Pause className="size-3.5" />
         )}
-        {resuming ? "同步中…" : paused ? "恢复" : "暂停"}
+        {resuming ? t("同步中…") : paused ? t("恢复") : t("暂停")}
       </Button>
 
       <Button
@@ -173,7 +183,7 @@ export function MessageToolbar({
         className="h-7 hover:bg-destructive-soft hover:text-destructive"
       >
         <Trash2 className="size-3.5" />
-        清空
+        {t("清空")}
       </Button>
 
       <Button
@@ -184,7 +194,7 @@ export function MessageToolbar({
         className="h-7"
       >
         <Download className="size-3.5" />
-        导出
+        {t("导出")}
       </Button>
     </div>
   );

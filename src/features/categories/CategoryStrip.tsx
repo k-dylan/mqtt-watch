@@ -2,12 +2,14 @@ import { Check, Plus, Tags } from "lucide-react";
 import { useApp } from "@/lib/store";
 import { withAlpha } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 
 /**
  * 分类筛选条：全部 / 未分类 / 多选自定义分类（并集）。
  * 与连接、topic、关键字之间是 AND；按分类筛选不会改动 MQTT 订阅。
  */
 export function CategoryStrip() {
+  const t = useT();
   const categories = useApp((s) => s.categories);
   const categoryMode = useApp((s) => s.categoryMode);
   const categoryIds = useApp((s) => s.categoryIds);
@@ -21,18 +23,18 @@ export function CategoryStrip() {
   return (
     <div
       role="group"
-      aria-label="分类筛选"
+      aria-label={t("分类筛选")}
       className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto px-4 pb-2.5"
     >
       <span className="mr-1 flex shrink-0 items-center gap-1 text-10 font-semibold uppercase tracking-[0.06em] text-faint">
         <Tags className="size-3" />
-        分类
+        {t("分类")}
       </span>
 
       <button
         type="button"
         aria-pressed={isAll}
-        title="显示全部分类的报文"
+        title={t("显示全部分类的报文")}
         onClick={() => useApp.getState().setCategoryMode("all")}
         className={cn(
           chipBase,
@@ -41,13 +43,13 @@ export function CategoryStrip() {
             : "border-border bg-surface-2 text-muted-foreground hover:border-border-strong hover:text-foreground",
         )}
       >
-        全部
+        {t("全部")}
       </button>
 
       <button
         type="button"
         aria-pressed={isUncategorized}
-        title="只显示没有命中任何自定义分类的报文"
+        title={t("只显示没有命中任何自定义分类的报文")}
         onClick={() =>
           useApp.getState().setCategoryMode(isUncategorized ? "all" : "uncategorized")
         }
@@ -58,7 +60,7 @@ export function CategoryStrip() {
             : "border-border bg-surface-2 text-muted-foreground hover:border-border-strong hover:text-foreground",
         )}
       >
-        未分类
+        {t("未分类")}
       </button>
 
       {categories.length > 0 && (
@@ -72,7 +74,10 @@ export function CategoryStrip() {
             key={cat.id}
             type="button"
             aria-pressed={active}
-            title={`${cat.name} · 规则：${cat.filters.join("、") || "未设置"}`}
+            title={t("{name} · 规则：{rules}", {
+              name: cat.name,
+              rules: cat.filters.join(t("、")) || t("未设置"),
+            })}
             onClick={() => useApp.getState().toggleCategory(cat.id)}
             style={
               active
@@ -104,7 +109,9 @@ export function CategoryStrip() {
       })}
 
       {categories.length === 0 && (
-        <span className="shrink-0 px-1 text-10-5 text-faint">还没有分类</span>
+        <span className="shrink-0 px-1 text-10-5 text-faint">
+          {t("还没有分类")}
+        </span>
       )}
 
       <button
@@ -113,7 +120,7 @@ export function CategoryStrip() {
         className="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full border border-dashed border-border-strong px-2 text-10-5 text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/45"
       >
         <Plus className="size-2.5" />
-        新建分类
+        {t("新建分类")}
       </button>
     </div>
   );

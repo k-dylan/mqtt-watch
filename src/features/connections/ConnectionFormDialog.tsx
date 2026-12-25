@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useApp } from "@/lib/store";
-import { STATUS_LABELS } from "@/lib/format";
+import { statusText as effectiveStatusText } from "@/lib/format";
+import { useT } from "@/lib/i18n";
 import { processorLabel } from "@/lib/processor-options";
 import { generateClientId, generateId } from "@/lib/utils";
 import {
@@ -35,6 +36,7 @@ import { SubscriptionEditor } from "./SubscriptionEditor";
  * 字段区、订阅编辑器、处理链编辑器、开关行分别在各自文件；密码文案见 describePasswordField。
  */
 export function ConnectionFormDialog({ connectionId }: { connectionId: string | null }) {
+  const t = useT();
   const connections = useApp((s) => s.connections);
   const runtimes = useApp((s) => s.runtimes);
 
@@ -62,7 +64,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
   const chainSummary =
     form.processingChain.length > 0
       ? form.processingChain.map((step) => processorLabel(step.kind)).join(" → ")
-      : "未配置";
+      : t("未配置");
 
   /* ------------------------------ 表单更新 ------------------------------ */
 
@@ -168,7 +170,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
     setFieldErrors(fields);
     setSubmitError(null);
     if (Object.keys(fields).length > 0 || Object.keys(subErrors).length > 0) {
-      setSubmitError("请先修正标红的字段，再保存服务。");
+      setSubmitError(t("请先修正标红的字段，再保存服务。"));
       focusFirstError(fields, subErrors);
       return;
     }
@@ -178,13 +180,17 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
     const result = await useApp.getState().saveConnection(input);
     if (!result.ok || !result.record) {
       setSaving(null);
-      setSubmitError(result.error ?? "保存服务失败，请重试。");
+      setSubmitError(result.error ?? t("保存服务失败，请重试。"));
       return;
     }
     const record = result.record;
     const isEdit = Boolean(original);
     useApp.getState().closeDialog();
-    toast.success(isEdit ? `已保存服务「${record.name}」` : `已添加服务「${record.name}」`);
+    toast.success(
+      isEdit
+        ? t("已保存服务「{name}」", { name: record.name })
+        : t("已添加服务「{name}」", { name: record.name }),
+    );
     if (connectAfter) {
       await useApp.getState().connectConnection(record.id);
     }
@@ -197,12 +203,16 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
       .getState()
       .messages.filter((m) => m.connectionId === original.id).length;
     useApp.getState().openConfirm({
-      title: `删除服务「${original.name || "未命名服务"}」？`,
+      title: t("删除服务「{name}」？", {
+        name: original.name || t("未命名服务"),
+      }),
       description:
-        `删除后将从本机移除该服务配置与已保存的密码` +
-        (messageCount > 0 ? `，并清空该服务当前缓冲的 ${messageCount} 条报文` : "") +
-        "。连接会立即结束，此操作不可撤销。",
-      confirmLabel: "删除服务",
+        t("删除后将从本机移除该服务配置与已保存的密码") +
+        (messageCount > 0
+          ? t("，并清空该服务当前缓冲的 {count} 条报文", { count: messageCount })
+          : "") +
+        t("。连接会立即结束，此操作不可撤销。"),
+      confirmLabel: t("删除服务"),
       destructive: true,
       onConfirm: async () => {
         await useApp.getState().deleteConnection(original.id);
@@ -215,7 +225,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
     useApp.getState().closeDialog();
   };
 
-  const statusText = STATUS_LABELS[status];
+  const statusText = effectiveStatusText(status);
 
   return (
     <Dialog
@@ -226,11 +236,15 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
     >
       <DialogContent className="max-w-[760px]" hideClose={saving !== null}>
         <DialogHeader>
-          <DialogTitle>{original ? "编辑服务" : "添加服务"}</DialogTitle>
+          <DialogTitle>{original ? t("编辑服务") : t("添加服务")}</DialogTitle>
           <DialogDescription>
             {original
-              ? "修改服务配置。已连接或正在连接时，连接参数会被锁定，仅名称、订阅与处理链可修改。"
-              : "填写 MQTT 连接信息、订阅与报文处理链。保存后不会自动连接，除非点击「保存并连接」。"}
+              ? t(
+                  "修改服务配置。已连接或正在连接时，连接参数会被锁定，仅名称、订阅与处理链可修改。",
+                )
+              : t(
+                  "填写 MQTT 连接信息、订阅与报文处理链。保存后不会自动连接，除非点击「保存并连接」。",
+                )}
           </DialogDescription>
         </DialogHeader>
 
@@ -239,11 +253,13 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
             <div className="flex items-start gap-2 rounded-md border border-warn-border bg-warn-soft px-3 py-2.5 text-11 leading-relaxed text-warn">
               <Lock className="mt-[1px] size-3.5 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">服务当前{statusText}，连接参数已锁定。</p>
+                <p className="font-medium">
+                  {t("服务当前{status}，连接参数已锁定。", { status: statusText })}
+                </p>
                 <p className="mt-0.5 opacity-90">
-                  可修改名称、订阅与处理链；host、端口、TLS、MQTT
-                  版本、Client ID、用户名、密码、Keep Alive、Clean Session
-                  与自动重连需先断开连接后再修改。
+                  {t(
+                    "可修改名称、订阅与处理链；host、端口、TLS、MQTT 版本、Client ID、用户名、密码、Keep Alive、Clean Session 与自动重连需先断开连接后再修改。",
+                  )}
                 </p>
               </div>
             </div>
@@ -290,7 +306,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
             <SectionTitle
               id="conn-section-chain"
               icon={<Workflow className="size-3.5" />}
-              title="报文处理链"
+              title={t("报文处理链")}
               hint={chainSummary}
             />
             <ProcessingChainEditor
@@ -313,12 +329,12 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
               disabled={saving !== null}
             >
               <Trash2 className="size-3.5" />
-              删除服务
+              {t("删除服务")}
             </Button>
           )}
           <div className="flex-1" />
           <Button variant="outline" size="sm" onClick={close} disabled={saving !== null}>
-            取消
+            {t("取消")}
           </Button>
           <Button
             variant="outline"
@@ -327,7 +343,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
             disabled={saving !== null}
           >
             {saving === "save" && <Loader2 className="size-3.5 animate-spin" />}
-            保存
+            {t("保存")}
           </Button>
           {!locked && (
             <Button size="sm" onClick={() => void submit(true)} disabled={saving !== null}>
@@ -336,7 +352,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
               ) : (
                 <Plug className="size-3.5" />
               )}
-              保存并连接
+              {t("保存并连接")}
             </Button>
           )}
         </DialogFooter>

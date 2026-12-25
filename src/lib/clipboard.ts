@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { t } from "./i18n";
 
 /**
  * 写入剪贴板：优先 navigator.clipboard，失败时退回 execCommand。
@@ -38,8 +39,8 @@ export async function copyText(text: string): Promise<boolean> {
 export async function copyWithToast(text: string, label: string): Promise<void> {
   const ok = await copyText(text);
   if (ok) {
-    toast.success(`已复制${label}`);
+    toast.success(t("已复制{label}", { label }));
   } else {
-    toast.error("复制失败", { description: "请手动选中文本后使用系统复制。" });
+    toast.error(t("复制失败"), { description: t("请手动选中文本后使用系统复制。") });
   }
 }

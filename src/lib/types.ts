@@ -5,6 +5,9 @@
 
 export type ThemePreference = "system" | "light" | "dark";
 
+/** 界面语言偏好；`system` 按系统语言解析（中文系统→简体中文，其余→English）。 */
+export type LanguagePreference = "system" | "zh-CN" | "en-US";
+
 /** 界面字体预设；取值与 `src-tauri/src/models.rs` 的 UiFontPreference 对应。 */
 export type UiFontPreference = "system" | "pingfang" | "songti" | "kaiti";
 
@@ -14,6 +17,7 @@ export type MonoFontPreference = "system" | "sf-mono" | "menlo" | "monaco";
 export type Preferences = {
   messageLimitPerConnection: number;
   theme: ThemePreference;
+  language: LanguagePreference;
   uiFont: UiFontPreference;
   uiFontSize: number;
   monoFont: MonoFontPreference;

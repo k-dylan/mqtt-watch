@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { useApp } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 import {
   COLLAPSED_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
@@ -19,6 +20,7 @@ const MemoMessageArea = memo(MessageArea);
  * 分隔条是绝对定位的命中区，不占额外布局宽度；折叠服务栏时隐藏其分隔条。
  */
 export function WorkspaceLayout() {
+  const t = useT();
   const sidebarCollapsed = useApp((s) => s.sidebarCollapsed);
   const {
     containerRef,
@@ -46,7 +48,7 @@ export function WorkspaceLayout() {
           width={sidebarWidth}
           min={MIN_SIDEBAR_WIDTH}
           max={sidebarMax}
-          label="调整服务栏宽度"
+          label={t("调整服务栏宽度")}
           controls="services-pane"
           onResize={setSidebarWidth}
           onReset={resetPaneWidths}
@@ -58,7 +60,7 @@ export function WorkspaceLayout() {
         width={topicWidth}
         min={MIN_TOPIC_WIDTH}
         max={topicMax}
-        label="调整 Topic 栏宽度"
+        label={t("调整 Topic 栏宽度")}
         controls="topics-pane"
         onResize={setTopicWidth}
         onReset={resetPaneWidths}

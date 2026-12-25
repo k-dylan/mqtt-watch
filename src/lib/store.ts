@@ -41,6 +41,7 @@ import {
 } from "./publish";
 import { loadSendPanelOpen, saveSendPanelOpen } from "./send-panel-prefs";
 import { DEFAULT_TYPOGRAPHY } from "./typography-options";
+import { setLanguagePreference, t } from "./i18n";
 
 // 既有测试 / 性能脚本从 store 引入裁剪函数；实现已移到 message-sync。
 export { trimMessagesByLimit } from "./message-sync";
@@ -266,7 +267,7 @@ function handleSubscriptionError(payload: SubscriptionErrorEvent): void {
   const name =
     useApp.getState().connections.find((c) => c.id === payload.connectionId)?.name ??
     payload.connectionId;
-  toast.error(`订阅失败：${payload.filter}`, {
+  toast.error(t("订阅失败：{filter}", { filter: payload.filter }), {
     description: `${name} · ${payload.error}`,
   });
 }
@@ -295,6 +296,7 @@ function ensureListeners(): Promise<void> {
 const INITIAL_PREFERENCES: Preferences = {
   messageLimitPerConnection: 20000,
   theme: "system",
+  language: "system",
   ...DEFAULT_TYPOGRAPHY,
 };
 
@@ -371,6 +373,7 @@ export const useApp = create<AppStore>()((set, get) => ({
           }
         }
         pendingStatusOverrides = null;
+        setLanguagePreference(boot.preferences.language);
         set({
           connections: boot.connections,
           categories: boot.categories,
@@ -599,7 +602,7 @@ export const useApp = create<AppStore>()((set, get) => ({
     if (parsed.ok) {
       const formatted = formatPublishPayload(format, parsed.bytes);
       if (!formatted.ok) {
-        toast.error("无法切换 Payload 格式", { description: formatted.error });
+        toast.error(t("无法切换 Payload 格式"), { description: formatted.error });
         return;
       }
       payload = formatted.text;
@@ -638,7 +641,7 @@ export const useApp = create<AppStore>()((set, get) => ({
     );
     if (!connection) {
       set({
-        sendResult: { kind: "error", message: "请选择已连接的服务。", at: Date.now() },
+        sendResult: { kind: "error", message: t("请选择已连接的服务。"), at: Date.now() },
       });
       return;
     }
@@ -646,7 +649,9 @@ export const useApp = create<AppStore>()((set, get) => ({
       set({
         sendResult: {
           kind: "error",
-          message: `服务「${connection.name}」当前未连接，报文未发送。请先连接后再试。`,
+          message: t("服务「{name}」当前未连接，报文未发送。请先连接后再试。", {
+            name: connection.name,
+          }),
           at: Date.now(),
         },
       });
@@ -667,7 +672,7 @@ export const useApp = create<AppStore>()((set, get) => ({
         set({
           sendResult: {
             kind: "success",
-            message: `已交给「${connection.name}」连接发送`,
+            message: t("已交给「{name}」连接发送", { name: connection.name }),
             at: Date.now(),
           },
         });
@@ -708,20 +713,21 @@ export const useApp = create<AppStore>()((set, get) => ({
       if (get().preferences.theme === theme) {
         set((state) => ({ preferences: { ...state.preferences, theme: previous } }));
       }
-      toast.error("主题偏好保存失败", { description: errorMessage(err) });
+      toast.error(t("主题偏好保存失败"), { description: errorMessage(err) });
     }
   },
 
   savePreferences: async (prefs) => {
     try {
       const saved = await api.updatePreferences(prefs);
+      setLanguagePreference(saved.language);
       set({ preferences: saved });
-      toast.success("设置已保存");
+      toast.success(t("设置已保存"));
       await get().refreshMessages("background");
       return { ok: true };
     } catch (err) {
       const message = errorMessage(err);
-      toast.error("保存设置失败", { description: message });
+      toast.error(t("保存设置失败"), { description: message });
       return { ok: false, error: message };
     }
   },
@@ -751,7 +757,7 @@ export const useApp = create<AppStore>()((set, get) => ({
           },
         }));
       }
-      toast.error(`连接「${conn.name}」失败`, { description: message });
+      toast.error(t("连接「{name}」失败", { name: conn.name }), { description: message });
     }
   },
 
@@ -765,7 +771,7 @@ export const useApp = create<AppStore>()((set, get) => ({
         },
       }));
     } catch (err) {
-      toast.error("断开连接失败", { description: errorMessage(err) });
+      toast.error(t("断开连接失败"), { description: errorMessage(err) });
     }
   },
 
@@ -807,7 +813,7 @@ export const useApp = create<AppStore>()((set, get) => ({
       return { ok: true, record };
     } catch (err) {
       const message = errorMessage(err);
-      toast.error("保存服务失败", { description: message });
+      toast.error(t("保存服务失败"), { description: message });
       return { ok: false, error: message };
     }
   },
@@ -839,11 +845,13 @@ export const useApp = create<AppStore>()((set, get) => ({
               : state.dialog,
         };
       });
-      toast.success(`已删除服务「${conn?.name ?? "未命名"}」`);
+      toast.success(
+        t("已删除服务「{name}」", { name: conn?.name ?? t("未命名") }),
+      );
       await get().refreshMessages("background");
       return true;
     } catch (err) {
-      toast.error("删除服务失败", { description: errorMessage(err) });
+      toast.error(t("删除服务失败"), { description: errorMessage(err) });
       return false;
     }
   },
@@ -861,13 +869,17 @@ export const useApp = create<AppStore>()((set, get) => ({
           ? state.categories.map((c) => (c.id === saved.id ? saved : c))
           : [...state.categories, saved],
       }));
-      toast.success(prev ? `已保存分类「${saved.name}」` : `已添加分类「${saved.name}」`);
+      toast.success(
+        prev
+          ? t("已保存分类「{name}」", { name: saved.name })
+          : t("已添加分类「{name}」", { name: saved.name }),
+      );
       // 规则变化后缓冲内报文立即重新归类 → 取快照。
       await get().refreshMessages("background");
       return { ok: true, category: saved };
     } catch (err) {
       const message = errorMessage(err);
-      toast.error("保存分类失败", { description: message });
+      toast.error(t("保存分类失败"), { description: message });
       return { ok: false, error: message };
     }
   },
@@ -888,12 +900,12 @@ export const useApp = create<AppStore>()((set, get) => ({
         categoryIds,
         categoryMode,
       });
-      toast.success(`已删除分类「${name}」`);
+      toast.success(t("已删除分类「{name}」", { name }));
       await get().refreshMessages("background");
       return { ok: true };
     } catch (err) {
       const message = errorMessage(err);
-      toast.error("删除分类失败", { description: message });
+      toast.error(t("删除分类失败"), { description: message });
       return { ok: false, error: message };
     }
   },
@@ -904,7 +916,7 @@ export const useApp = create<AppStore>()((set, get) => ({
     const state = get();
     const scope = state.connectionFilter;
     const scopeName = scope
-      ? state.connections.find((c) => c.id === scope)?.name ?? "该服务"
+      ? state.connections.find((c) => c.id === scope)?.name ?? t("该服务")
       : null;
     const count = scope
       ? state.messages.filter((m) => m.connectionId === scope).length
@@ -931,14 +943,16 @@ export const useApp = create<AppStore>()((set, get) => ({
             : {}),
         };
       });
-      toast.success(`已清空 ${count} 条报文`, {
-        description: scope ? `范围：${scopeName}` : "范围：全部服务",
+      toast.success(t("已清空 {count} 条报文", { count }), {
+        description: scope
+          ? t("范围：{name}", { name: scopeName ?? "" })
+          : t("范围：全部服务"),
       });
       // 用后端快照对齐（清空后缓冲已变；上限/快照状态以 Rust 为准）。
       await get().refreshMessages("background");
       return true;
     } catch (err) {
-      toast.error("清空报文失败", { description: errorMessage(err) });
+      toast.error(t("清空报文失败"), { description: errorMessage(err) });
       return false;
     }
   },
@@ -1022,7 +1036,7 @@ snapshotSync = new SnapshotCoordinator({
   onError: (kind, mode, error) => {
     const message = errorMessage(error);
     if (kind === "resume") {
-      toast.error("恢复失败，列表仍保持暂停", { description: message });
+      toast.error(t("恢复失败，列表仍保持暂停"), { description: message });
       return;
     }
     const state = useApp.getState();
@@ -1035,7 +1049,7 @@ snapshotSync = new SnapshotCoordinator({
             ? "error"
             : state.messagesStatus,
     });
-    if (mode !== "initial") toast.error("同步报文失败", { description: message });
+    if (mode !== "initial") toast.error(t("同步报文失败"), { description: message });
   },
 
   onActivityChange: ({ syncing, resuming }) => {

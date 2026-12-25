@@ -33,7 +33,9 @@ import {
 } from "@/lib/typography-options";
 import { handleRadioGroupKeyDown } from "@/lib/a11y";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import type {
+  LanguagePreference,
   MonoFontPreference,
   ThemePreference,
   UiFontPreference,
@@ -44,11 +46,13 @@ const LIMIT_MAX = 100000;
 const PRESETS = [5000, 20000, 50000, 100000];
 
 export function SettingsDialog() {
+  const t = useT();
   const preferences = useApp((s) => s.preferences);
   const [limitInput, setLimitInput] = useState(() =>
     String(preferences.messageLimitPerConnection),
   );
   const [theme, setTheme] = useState<ThemePreference>(preferences.theme);
+  const [language, setLanguage] = useState<LanguagePreference>(preferences.language);
   const [uiFont, setUiFont] = useState<UiFontPreference>(preferences.uiFont);
   const [uiFontSize, setUiFontSize] = useState(preferences.uiFontSize);
   const [monoFont, setMonoFont] = useState<MonoFontPreference>(preferences.monoFont);
@@ -77,12 +81,12 @@ export function SettingsDialog() {
     if (pending) return;
     const raw = limitInput.trim();
     if (!/^\d+$/.test(raw)) {
-      setError("每连接报文上限需为 1,000–100,000 之间的整数。");
+      setError(t("每连接报文上限需为 1,000–100,000 之间的整数。"));
       return;
     }
     const limit = Number(raw);
     if (!Number.isInteger(limit) || limit < LIMIT_MIN || limit > LIMIT_MAX) {
-      setError("每连接报文上限需在 1,000–100,000 之间。");
+      setError(t("每连接报文上限需在 1,000–100,000 之间。"));
       return;
     }
     setError(null);
@@ -90,6 +94,7 @@ export function SettingsDialog() {
     const result = await useApp.getState().savePreferences({
       messageLimitPerConnection: limit,
       theme,
+      language,
       uiFont,
       uiFontSize,
       monoFont,
@@ -99,7 +104,7 @@ export function SettingsDialog() {
     if (result.ok) {
       useApp.getState().closeDialog();
     } else {
-      setError(result.error ?? "保存设置失败，请重试。");
+      setError(result.error ?? t("保存设置失败，请重试。"));
     }
   };
 
@@ -112,9 +117,9 @@ export function SettingsDialog() {
     >
       <DialogContent className="max-w-[480px]" hideClose={pending}>
         <DialogHeader>
-          <DialogTitle>设置</DialogTitle>
+          <DialogTitle>{t("设置")}</DialogTitle>
           <DialogDescription>
-            偏好保存在本机，对所有服务生效；报文只保存在本次运行的内存中。
+            {t("偏好保存在本机，对所有服务生效；报文只保存在本次运行的内存中。")}
           </DialogDescription>
         </DialogHeader>
 
@@ -127,10 +132,12 @@ export function SettingsDialog() {
                   id="settings-buffer-title"
                   className="text-12 font-semibold text-foreground"
                 >
-                  每连接报文上限
+                  {t("每连接报文上限")}
                 </h3>
                 <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
-                  每个服务最多保留最近 N 条报文（1,000–100,000），超出时只淘汰该服务最旧的报文。
+                  {t(
+                    "每个服务最多保留最近 N 条报文（1,000–100,000），超出时只淘汰该服务最旧的报文。",
+                  )}
                 </p>
               </div>
             </div>
@@ -152,13 +159,13 @@ export function SettingsDialog() {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") void handleSave();
                   }}
-                  aria-label="每连接报文上限"
+                   aria-label={t("每连接报文上限")}
                   aria-invalid={error ? true : undefined}
                   aria-describedby={error ? "settings-limit-error" : undefined}
-                  className="pr-10 text-right font-mono tabular-nums"
+                  className="pr-12 text-right font-mono tabular-nums"
                 />
                 <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-10 text-faint">
-                  条
+                  {t("条")}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -199,8 +206,10 @@ export function SettingsDialog() {
             )}
 
             <p className="mt-2 text-10 leading-relaxed text-faint">
-              修改保存后立即按新上限裁剪各连接最旧的报文，并重新获取快照；已被淘汰的报文无法恢复。
-              调小上限会立即丢弃超出部分，请谨慎操作。
+              {t(
+                "修改保存后立即按新上限裁剪各连接最旧的报文，并重新获取快照；已被淘汰的报文无法恢复。",
+              )}{" "}
+              {t("调小上限会立即丢弃超出部分，请谨慎操作。")}
             </p>
           </section>
 
@@ -212,14 +221,14 @@ export function SettingsDialog() {
               id="settings-theme-title"
               className="text-12 font-semibold text-foreground"
             >
-              外观主题
+              {t("外观主题")}
             </h3>
             <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
-              跟随系统时会监听 macOS 的亮暗切换；保存后立即生效并写入偏好。
+              {t("跟随系统时会监听 macOS 的亮暗切换；保存后立即生效并写入偏好。")}
             </p>
             <div
               role="radiogroup"
-              aria-label="外观主题"
+              aria-label={t("外观主题")}
               onKeyDown={handleRadioGroupKeyDown}
               className="mt-3 grid grid-cols-3 gap-2"
             >
@@ -254,11 +263,41 @@ export function SettingsDialog() {
                           : "text-muted-foreground",
                       )}
                     >
-                      {option.label}
+                      {t(option.labelKey)}
                     </span>
                   </button>
                 );
               })}
+            </div>
+          </section>
+
+          <div className="my-4 h-px bg-border" aria-hidden="true" />
+
+          {/* 界面语言 */}
+          <section aria-labelledby="settings-language-title">
+            <h3
+              id="settings-language-title"
+              className="text-12 font-semibold text-foreground"
+            >
+              {t("界面语言")}
+            </h3>
+            <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
+              {t("选择界面与提示消息的语言；保存后立即生效。")}
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <Select
+                value={language}
+                onValueChange={(value) => setLanguage(value as LanguagePreference)}
+              >
+                <SelectTrigger aria-label={t("界面语言")} className="w-[200px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="system">{t("跟随系统")}</SelectItem>
+                  <SelectItem value="zh-CN">简体中文</SelectItem>
+                  <SelectItem value="en-US">English</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </section>
 
@@ -272,10 +311,10 @@ export function SettingsDialog() {
                   id="settings-typography-title"
                   className="text-12 font-semibold text-foreground"
                 >
-                  文字样式
+                  {t("文字样式")}
                 </h3>
                 <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
-                  界面文字与报文 / 代码文字可分别选择字体和字号，保存后立即生效。
+                  {t("界面文字与报文 / 代码文字可分别选择字体和字号，保存后立即生效。")}
                 </p>
               </div>
               <button
@@ -284,16 +323,16 @@ export function SettingsDialog() {
                 disabled={typographyAtDefault || pending}
                 className="shrink-0 rounded text-10-5 text-muted-foreground underline-offset-2 outline-none transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-40"
               >
-                恢复默认
+                {t("恢复默认")}
               </button>
             </div>
 
             <div
               role="group"
-              aria-label="文字样式预览"
+              aria-label={t("文字样式预览")}
               className="mt-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5"
             >
-              <p className="text-10 font-medium text-faint">预览</p>
+              <p className="text-10 font-medium text-faint">{t("预览")}</p>
               <p
                 className="mt-1 break-words text-foreground"
                 style={{
@@ -302,7 +341,7 @@ export function SettingsDialog() {
                   lineHeight: 1.5,
                 }}
               >
-                服务列表 · 主题 · 设置
+                {t("服务列表 · 主题 · 设置")}
               </p>
               <p
                 className="mt-1.5 break-words whitespace-pre-wrap text-foreground/85"
@@ -318,20 +357,20 @@ export function SettingsDialog() {
 
             <div className="mt-3 space-y-2">
               <div className="flex items-center gap-2">
-                <span className="w-[64px] shrink-0 text-11 font-medium text-foreground">
-                  界面文字
+                <span className="w-[80px] shrink-0 text-11 font-medium text-foreground">
+                  {t("界面文字")}
                 </span>
                 <Select
                   value={uiFont}
                   onValueChange={(value) => setUiFont(value as UiFontPreference)}
                 >
-                  <SelectTrigger aria-label="界面字体" className="min-w-0 flex-1">
+                  <SelectTrigger aria-label={t("界面字体")} className="min-w-0 flex-1">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {UI_FONT_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {t(option.labelKey)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -340,7 +379,7 @@ export function SettingsDialog() {
                   value={String(uiFontSize)}
                   onValueChange={(value) => setUiFontSize(Number(value))}
                 >
-                  <SelectTrigger aria-label="界面字号" className="w-[92px] shrink-0">
+                  <SelectTrigger aria-label={t("界面字号")} className="w-[92px] shrink-0">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -354,20 +393,23 @@ export function SettingsDialog() {
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="w-[64px] shrink-0 text-11 font-medium text-foreground">
-                  报文/代码
+                <span className="w-[80px] shrink-0 text-11 font-medium text-foreground">
+                  {t("报文/代码")}
                 </span>
                 <Select
                   value={monoFont}
                   onValueChange={(value) => setMonoFont(value as MonoFontPreference)}
                 >
-                  <SelectTrigger aria-label="报文/代码字体" className="min-w-0 flex-1">
+                  <SelectTrigger
+                    aria-label={t("报文/代码字体")}
+                    className="min-w-0 flex-1"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {MONO_FONT_OPTIONS.map((option) => (
                       <SelectItem key={option.value} value={option.value}>
-                        {option.label}
+                        {t(option.labelKey)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -376,7 +418,10 @@ export function SettingsDialog() {
                   value={String(monoFontSize)}
                   onValueChange={(value) => setMonoFontSize(Number(value))}
                 >
-                  <SelectTrigger aria-label="报文/代码字号" className="w-[92px] shrink-0">
+                  <SelectTrigger
+                    aria-label={t("报文/代码字号")}
+                    className="w-[92px] shrink-0"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -392,7 +437,7 @@ export function SettingsDialog() {
           </section>
 
           <div className="mt-4 rounded-md border border-border bg-surface-2 px-3 py-2 text-10 leading-relaxed text-faint">
-            MQTT Watch 0.1.0 · 报文缓冲不写磁盘，关闭应用即清空；需要留存时请导出。
+            {t("MQTT Watch 0.1.0 · 报文缓冲不写磁盘，关闭应用即清空；需要留存时请导出。")}
           </div>
         </DialogBody>
 
@@ -401,15 +446,17 @@ export function SettingsDialog() {
             htmlFor="settings-limit"
             className="hidden text-10 font-normal text-faint sm:inline"
           >
-            当前上限 {formatNumber(preferences.messageLimitPerConnection)} 条
+            {t("当前上限 {count} 条", {
+              count: formatNumber(preferences.messageLimitPerConnection),
+            })}
           </Label>
           <div className="flex-1" />
           <Button variant="outline" size="sm" onClick={close} disabled={pending}>
-            取消
+            {t("取消")}
           </Button>
           <Button size="sm" onClick={() => void handleSave()} disabled={pending}>
             {pending && <Loader2 className="size-3.5 animate-spin" />}
-            保存设置
+            {t("保存设置")}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -3,6 +3,7 @@ import type {
   ConnectionStatus,
   ExportFormat,
 } from "./types";
+import { t, type MessageKey } from "./i18n";
 
 export function pad2(value: number): string {
   return String(value).padStart(2, "0");
@@ -59,13 +60,17 @@ export type EffectiveStatus =
   | "reconnecting"
   | "error";
 
-export const STATUS_LABELS: Record<EffectiveStatus, string> = {
+const STATUS_LABEL_KEYS: Record<EffectiveStatus, MessageKey> = {
   disconnected: "未连接",
   connecting: "连接中…",
   connected: "已连接",
   reconnecting: "重连中",
   error: "连接失败",
 };
+
+export function statusText(status: EffectiveStatus): string {
+  return t(STATUS_LABEL_KEYS[status]);
+}
 
 /** 将运行时状态 + error 归纳为界面使用的有效状态。 */
 export function effectiveStatus(runtime: ConnectionRuntime | undefined): EffectiveStatus {
@@ -83,11 +88,11 @@ export function statusLabel(runtime: ConnectionRuntime | undefined): string {
     const r = runtime?.retryInMs;
     if (r != null && r > 0) {
       const seconds = Math.max(1, Math.round(r / 1000));
-      return `重连中 · ${seconds} 秒后重试`;
+      return t("重连中 · {seconds} 秒后重试", { seconds });
     }
-    return "重连中…";
+    return t("重连中…");
   }
-  return STATUS_LABELS[eff];
+  return statusText(eff);
 }
 
 export type ConnectionGroups<T extends { id: string }> = {

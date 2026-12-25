@@ -1,4 +1,5 @@
 import type { MessageDto, PayloadSource, PayloadViewKind } from "./types";
+import { getLocale, t } from "./i18n";
 
 const utf8Decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -81,6 +82,7 @@ type Cache = {
   processedText?: string | null;
   searchText?: string;
   summary?: string;
+  summaryLocale?: string;
   views?: Partial<Record<PayloadSource, PayloadView>>;
 };
 
@@ -159,7 +161,9 @@ export function getSearchText(msg: MessageDto): string {
 /** 报文表单行摘要：显示来源的可读文本；不可读时给十六进制预览。 */
 export function getMessageSummary(msg: MessageDto): string {
   const cache = cacheOf(msg);
-  if (cache.summary === undefined) {
+  const locale = getLocale();
+  if (cache.summary === undefined || cache.summaryLocale !== locale) {
+    cache.summaryLocale = locale;
     const source = getDisplaySource(msg);
     const text = getSourceText(msg, source);
     if (text !== null) {
@@ -167,7 +171,7 @@ export function getMessageSummary(msg: MessageDto): string {
       if (collapsed.length > 0) {
         cache.summary = collapsed;
       } else {
-        cache.summary = text.length === 0 ? "(空 payload)" : "(空白文本)";
+        cache.summary = text.length === 0 ? t("(空 payload)") : t("(空白文本)");
       }
     } else {
       const bytes = getSourceBytes(msg, source) ?? new Uint8Array(0);

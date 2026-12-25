@@ -26,6 +26,7 @@ use tokio::sync::oneshot;
 
 use crate::buffer::{MessageBuffer, StoredMessage};
 use crate::categories;
+use crate::i18n::{self, tr};
 use crate::models::{
     Bootstrap, Category, CategoryInput, ConnectionInput, ConnectionRecord, ConnectionStatus,
     ConnectionStatusDto, ExportRequest, IncomingMessage, MessageDto, PersistedState, Preferences,
@@ -98,9 +99,15 @@ impl Core {
     fn bootstrap(data_dir: &std::path::Path) -> Self {
         let mut core = Core::empty();
         if let Err(error) = std::fs::create_dir_all(data_dir) {
-            core.load_error = Some(format!(
-                "无法创建应用数据目录（{}）：{error}。请检查权限后重启应用。",
-                data_dir.display()
+            core.load_error = Some(tr(
+                format!(
+                    "无法创建应用数据目录（{}）：{error}。请检查权限后重启应用。",
+                    data_dir.display()
+                ),
+                format!(
+                    "Cannot create the app data directory ({}): {error}. Check permissions and restart the app.",
+                    data_dir.display()
+                ),
             ));
             return core;
         }
@@ -108,9 +115,15 @@ impl Core {
             Ok(Some(persisted)) => match validate_persisted_state(&persisted) {
                 Ok(()) => core.apply_persisted(persisted),
                 Err(reason) => {
-                    core.load_error = Some(format!(
-                        "状态文件校验失败：{reason}。原文件已保留（{}），请修复或移走该文件后重启应用。",
-                        storage::state_path(data_dir).display()
+                    core.load_error = Some(tr(
+                        format!(
+                            "状态文件校验失败：{reason}。原文件已保留（{}），请修复或移走该文件后重启应用。",
+                            storage::state_path(data_dir).display()
+                        ),
+                        format!(
+                            "State file validation failed: {reason}. The original file was kept ({}); fix or move it away, then restart the app.",
+                            storage::state_path(data_dir).display()
+                        ),
                     ));
                 }
             },
@@ -119,14 +132,24 @@ impl Core {
                 // visible on disk. A failure here is reported via bootstrap and
                 // never overwrites anything.
                 if let Err(error) = storage::save_state(data_dir, &PersistedState::default()) {
-                    core.load_error = Some(format!(
-                        "初始化状态文件失败：{error}。请检查磁盘权限或可用空间后重启应用。"
+                    core.load_error = Some(tr(
+                        format!(
+                            "初始化状态文件失败：{error}。请检查磁盘权限或可用空间后重启应用。"
+                        ),
+                        format!(
+                            "Failed to initialize the state file: {error}. Check disk permissions or free space and restart the app."
+                        ),
                     ));
                 }
             }
             Err(error) => {
-                core.load_error = Some(format!(
-                    "状态文件读取失败：{error}。原文件已保留，请修复或移走该文件后重启应用。"
+                core.load_error = Some(tr(
+                    format!(
+                        "状态文件读取失败：{error}。原文件已保留，请修复或移走该文件后重启应用。"
+                    ),
+                    format!(
+                        "Failed to read the state file: {error}. The original file was kept; fix or move it away, then restart the app."
+                    ),
                 ));
             }
         }
@@ -226,6 +249,7 @@ impl AppState {
         sink: Arc<dyn EventSink>,
     ) -> AppState {
         let core = Core::bootstrap(&data_dir);
+        i18n::set_preference(core.preferences.language);
         AppState {
             inner: Arc::new(Inner {
                 core: Mutex::new(core),
@@ -335,19 +359,30 @@ impl AppState {
             if active {
                 let changed = immutable_changes(&old.config, &new_config);
                 if !changed.is_empty() {
-                    return Err(format!(
-                        "连接进行中，不能修改连接参数：{}。请先断开连接后再修改。",
-                        changed.join("、")
+                    let separator = tr("、", ", ");
+                    return Err(tr(
+                        format!(
+                            "连接进行中，不能修改连接参数：{}。请先断开连接后再修改。",
+                            changed.join(&separator)
+                        ),
+                        format!(
+                            "Cannot change connection settings while connected: {}. Disconnect first, then try again.",
+                            changed.join(&separator)
+                        ),
                     ));
                 }
                 match &password_action {
                     PasswordAction::Set(_) => {
-                        return Err("连接进行中，不能修改密码。请先断开连接后再修改。".to_string());
+                        return Err(tr(
+                            "连接进行中，不能修改密码。请先断开连接后再修改。",
+                            "Cannot change the password while connected. Disconnect first, then try again.",
+                        ));
                     }
                     PasswordAction::Clear if old_has_password => {
-                        return Err(
-                            "连接进行中，不能清除已保存的密码。请先断开连接后再修改。".to_string()
-                        );
+                        return Err(tr(
+                            "连接进行中，不能清除已保存的密码。请先断开连接后再修改。",
+                            "Cannot clear the saved password while connected. Disconnect first, then try again.",
+                        ));
                     }
                     _ => {}
                 }
@@ -370,17 +405,21 @@ impl AppState {
         match &password_action {
             PasswordAction::Keep => {}
             PasswordAction::Clear => {
-                self.inner
-                    .passwords
-                    .delete(&id)
-                    .map_err(|error| format!("清除钥匙串中的密码失败：{error}"))?;
+                self.inner.passwords.delete(&id).map_err(|error| {
+                    tr(
+                        format!("清除钥匙串中的密码失败：{error}"),
+                        format!("Failed to clear the password from the Keychain: {error}"),
+                    )
+                })?;
                 password_touched = true;
             }
             PasswordAction::Set(password) => {
-                self.inner
-                    .passwords
-                    .set(&id, password)
-                    .map_err(|error| format!("写入钥匙串密码失败：{error}"))?;
+                self.inner.passwords.set(&id, password).map_err(|error| {
+                    tr(
+                        format!("写入钥匙串密码失败：{error}"),
+                        format!("Failed to write the password to the Keychain: {error}"),
+                    )
+                })?;
                 password_touched = true;
             }
         }
@@ -452,7 +491,12 @@ impl AppState {
                 .connections
                 .iter()
                 .position(|record| record.config.id == id)
-                .ok_or_else(|| format!("连接不存在：{id}"))?;
+                .ok_or_else(|| {
+                    tr(
+                        format!("连接不存在：{id}"),
+                        format!("Connection not found: {id}"),
+                    )
+                })?;
             let mut persisted = core.persisted();
             persisted.connections.remove(index);
             persisted
@@ -467,7 +511,12 @@ impl AppState {
                 .connections
                 .iter()
                 .position(|record| record.config.id == id)
-                .ok_or_else(|| format!("连接不存在：{id}"))?;
+                .ok_or_else(|| {
+                    tr(
+                        format!("连接不存在：{id}"),
+                        format!("Connection not found: {id}"),
+                    )
+                })?;
             core.connections.remove(index);
             core.buffers.remove(id);
             core.statuses.remove(id);
@@ -488,9 +537,15 @@ impl AppState {
             .passwords
             .delete(id)
             .map_err(|error| {
-                format!(
-                    "连接已删除，但清除钥匙串凭据失败：{error}。请在「钥匙串访问」中手动删除 service={} account={id} 的条目。",
-                    storage::KEYCHAIN_SERVICE
+                tr(
+                    format!(
+                        "连接已删除，但清除钥匙串凭据失败：{error}。请在「钥匙串访问」中手动删除 service={} account={id} 的条目。",
+                        storage::KEYCHAIN_SERVICE
+                    ),
+                    format!(
+                        "The connection was deleted, but clearing its Keychain credential failed: {error}. In Keychain Access, remove the item with service={} account={id} manually.",
+                        storage::KEYCHAIN_SERVICE
+                    ),
                 )
             })?;
 
@@ -507,7 +562,12 @@ impl AppState {
                 .connections
                 .iter()
                 .position(|record| record.config.id == id)
-                .ok_or_else(|| format!("连接不存在：{id}"))?;
+                .ok_or_else(|| {
+                    tr(
+                        format!("连接不存在：{id}"),
+                        format!("Connection not found: {id}"),
+                    )
+                })?;
             let record = core.connections[index].clone();
             let old_worker = core.workers.remove(id);
             let generation = core.bump_generation(id);
@@ -525,12 +585,18 @@ impl AppState {
             match self.inner.passwords.get(id) {
                 Ok(Some(password)) => Some(password),
                 Ok(None) => {
-                    let message = "未能从钥匙串读取已保存的密码：条目不存在。请重新编辑该连接并填写密码后再连接。";
-                    self.fail_connecting(id, generation, message);
+                    let message = tr(
+                        "未能从钥匙串读取已保存的密码：条目不存在。请重新编辑该连接并填写密码后再连接。",
+                        "Could not read the saved password from the Keychain: the item does not exist. Edit the connection and enter a password again before connecting.",
+                    );
+                    self.fail_connecting(id, generation, &message);
                     return Err(message.to_string());
                 }
                 Err(error) => {
-                    let message = format!("读取已保存的密码失败：{error}");
+                    let message = tr(
+                        format!("读取已保存的密码失败：{error}"),
+                        format!("Failed to read the saved password: {error}"),
+                    );
                     self.fail_connecting(id, generation, &message);
                     return Err(message);
                 }
@@ -578,7 +644,10 @@ impl AppState {
             let mut core = self.lock_core();
             ensure_loaded(&core)?;
             if !core.connections.iter().any(|record| record.config.id == id) {
-                return Err(format!("连接不存在：{id}"));
+                return Err(tr(
+                    format!("连接不存在：{id}"),
+                    format!("Connection not found: {id}"),
+                ));
             }
             let old_worker = core.workers.remove(id);
             core.bump_generation(id);
@@ -890,12 +959,16 @@ impl AppState {
 
         let name = input.name.trim();
         if name.is_empty() {
-            return Err("分类名称不能为空".to_string());
+            return Err(tr("分类名称不能为空", "Category name is required"));
         }
         categories::validate_color(&input.color)?;
         for (index, filter) in input.filters.iter().enumerate() {
-            categories::validate_filter(filter)
-                .map_err(|error| format!("第 {} 条 topic 规则不合法：{error}", index + 1))?;
+            categories::validate_filter(filter).map_err(|error| {
+                tr(
+                    format!("第 {} 条 topic 规则不合法：{error}", index + 1),
+                    format!("Topic rule {} is invalid: {error}", index + 1),
+                )
+            })?;
         }
 
         let (existing_idx, mut categories_vec, mut persisted) = {
@@ -947,7 +1020,12 @@ impl AppState {
                 .categories
                 .iter()
                 .position(|category| category.id == id)
-                .ok_or_else(|| format!("分类不存在：{id}"))?;
+                .ok_or_else(|| {
+                    tr(
+                        format!("分类不存在：{id}"),
+                        format!("Category not found: {id}"),
+                    )
+                })?;
             let mut categories_vec = core.categories.clone();
             categories_vec.remove(index);
             let mut persisted = core.persisted();
@@ -994,6 +1072,7 @@ impl AppState {
                 buffer.set_limit(limit);
             }
         }
+        i18n::set_preference(preferences.language);
         Ok(preferences)
     }
 
@@ -1023,14 +1102,27 @@ impl AppState {
                 .iter()
                 .find(|record| record.config.id == input.connection_id)
                 .map(|record| record.config.name.clone())
-                .ok_or_else(|| format!("连接不存在：{}", input.connection_id))?;
+                .ok_or_else(|| {
+                    tr(
+                        format!("连接不存在：{}", input.connection_id),
+                        format!("Connection not found: {}", input.connection_id),
+                    )
+                })?;
             if core.status_for(&input.connection_id).status != ConnectionStatus::Connected {
-                return Err(format!(
-                    "服务「{connection_name}」当前未连接，报文未发送。请先连接后再试。"
+                return Err(tr(
+                    format!("服务「{connection_name}」当前未连接，报文未发送。请先连接后再试。"),
+                    format!(
+                        "Service “{connection_name}” is not connected; the message was not sent. Connect it and try again."
+                    ),
                 ));
             }
             let worker = core.workers.get(&input.connection_id).ok_or_else(|| {
-                format!("服务「{connection_name}」的连接尚未就绪，报文未发送。请稍后重试。")
+                tr(
+                    format!("服务「{connection_name}」的连接尚未就绪，报文未发送。请稍后重试。"),
+                    format!(
+                        "The connection for service “{connection_name}” is not ready; the message was not sent. Try again shortly."
+                    ),
+                )
             })?;
             (connection_name, worker.publish_tx.clone())
         };
@@ -1044,19 +1136,32 @@ impl AppState {
             reply: reply_tx,
         };
         if publish_tx.send(command).is_err() {
-            return Err(format!(
-                "服务「{connection_name}」的连接已断开，报文未发送。请确认连接状态后重试。"
+            return Err(tr(
+                format!("服务「{connection_name}」的连接已断开，报文未发送。请确认连接状态后重试。"),
+                format!(
+                    "The connection for service “{connection_name}” was closed; the message was not sent. Check the connection state and try again."
+                ),
             ));
         }
 
         match tokio::time::timeout(std::time::Duration::from_secs(8), reply_rx).await {
             Ok(Ok(Ok(()))) => Ok(()),
             Ok(Ok(Err(error))) => Err(error),
-            Ok(Err(_)) => Err(format!(
-                "服务「{connection_name}」的连接状态已变化，发送未完成。请确认连接状态后重试。"
+            Ok(Err(_)) => Err(tr(
+                format!(
+                    "服务「{connection_name}」的连接状态已变化，发送未完成。请确认连接状态后重试。"
+                ),
+                format!(
+                    "The connection state for service “{connection_name}” changed; sending did not complete. Check the connection state and try again."
+                ),
             )),
-            Err(_) => Err(format!(
-                "等待服务「{connection_name}」发送报文超时，报文可能未发出。请确认连接状态后重试。"
+            Err(_) => Err(tr(
+                format!(
+                    "等待服务「{connection_name}」发送报文超时，报文可能未发出。请确认连接状态后重试。"
+                ),
+                format!(
+                    "Timed out waiting for service “{connection_name}” to send the message; it may not have been sent. Check the connection state and try again."
+                ),
             )),
         }
     }
@@ -1071,10 +1176,13 @@ impl AppState {
         ensure_loaded(&self.lock_core())?;
 
         if request.message_ids.is_empty() {
-            return Err("当前筛选结果为空，没有可导出的报文".to_string());
+            return Err(tr(
+                "当前筛选结果为空，没有可导出的报文",
+                "No messages match the current filters; nothing to export",
+            ));
         }
         if request.path.trim().is_empty() {
-            return Err("导出路径不能为空".to_string());
+            return Err(tr("导出路径不能为空", "Export path is required"));
         }
 
         let rows = {
@@ -1103,14 +1211,25 @@ impl AppState {
             if !missing.is_empty() {
                 let shown: Vec<String> = missing.iter().take(10).map(u64::to_string).collect();
                 let extra = if missing.len() > 10 {
-                    format!(" 等共 {} 条", missing.len())
+                    tr(
+                        format!(" 等共 {} 条", missing.len()),
+                        format!(" and {} more in total", missing.len()),
+                    )
                 } else {
                     String::new()
                 };
-                return Err(format!(
-                    "导出失败：找不到 messageId 为 {}{} 的报文（可能已被清空或超出缓冲上限），请刷新后重试。",
-                    shown.join("、"),
-                    extra
+                let separator = tr("、", ", ");
+                return Err(tr(
+                    format!(
+                        "导出失败：找不到 messageId 为 {}{} 的报文（可能已被清空或超出缓冲上限），请刷新后重试。",
+                        shown.join(&separator),
+                        extra
+                    ),
+                    format!(
+                        "Export failed: messages with messageId {}{} were not found (they may have been cleared or exceeded the buffer limit). Refresh and try again.",
+                        shown.join(&separator),
+                        extra
+                    ),
                 ));
             }
 

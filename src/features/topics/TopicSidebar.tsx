@@ -22,11 +22,13 @@ import {
 import type { TopicFilter } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
+import { useT } from "@/lib/i18n";
 
 const headerIconBtn =
   "inline-flex size-5 items-center justify-center rounded-[4px] text-muted-foreground outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-35";
 
 export function TopicSidebar({ width }: { width: number }) {
+  const t = useT();
   const tree = useTopicTree();
   const topicFilter = useApp((s) => s.topicFilter);
   const connectionFilter = useApp((s) => s.connectionFilter);
@@ -37,7 +39,8 @@ export function TopicSidebar({ width }: { width: number }) {
   const seenGroups = useRef<Set<string>>(new Set());
 
   const groupPaths = useMemo(() => collectGroupPaths(tree.roots), [tree]);
-  const scopeName = connectionFilter === null ? "全部服务" : connectionName ?? "未知服务";
+  const scopeName =
+    connectionFilter === null ? t("全部服务") : connectionName ?? t("未知服务");
 
   // 大树默认只展开第一层：超过 80 个组节点时，新出现的深层组自动收起。
   useEffect(() => {
@@ -79,7 +82,7 @@ export function TopicSidebar({ width }: { width: number }) {
   return (
     <aside
       id="topics-pane"
-      aria-label="Topic 列表"
+      aria-label={t("Topic 列表")}
       style={{ width }}
       className="flex shrink-0 flex-col border-r border-border bg-panel"
     >
@@ -90,21 +93,24 @@ export function TopicSidebar({ width }: { width: number }) {
               Topic
             </h2>
             <span className="text-10 tabular-nums text-faint">
-              {tree.distinctCount} 个 · {formatNumber(tree.totalMessages)} 条
+              {t("{groups} 个 · {messages} 条", {
+                groups: tree.distinctCount,
+                messages: formatNumber(tree.totalMessages),
+              })}
             </span>
           </div>
           <p
             className="mt-0.5 truncate text-11-5 font-medium text-foreground"
-            title={`当前范围：${scopeName}`}
+            title={t("当前范围：{name}", { name: scopeName })}
           >
             {scopeName}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
-          <Hint label="展开全部 topic">
+          <Hint label={t("展开全部 topic")}>
             <button
               type="button"
-              aria-label="展开全部 topic"
+              aria-label={t("展开全部 topic")}
               disabled={groupPaths.length === 0}
               onClick={() => setCollapsed(new Set())}
               className={headerIconBtn}
@@ -112,10 +118,10 @@ export function TopicSidebar({ width }: { width: number }) {
               <ChevronsUpDown className="size-3.5" />
             </button>
           </Hint>
-          <Hint label="折叠全部 topic">
+          <Hint label={t("折叠全部 topic")}>
             <button
               type="button"
-              aria-label="折叠全部 topic"
+              aria-label={t("折叠全部 topic")}
               disabled={groupPaths.length === 0}
               onClick={() => setCollapsed(new Set(groupPaths))}
               className={headerIconBtn}
@@ -139,7 +145,7 @@ export function TopicSidebar({ width }: { width: number }) {
           )}
         >
           <ListTree className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate text-12 font-medium">全部 topic</span>
+          <span className="flex-1 truncate text-12 font-medium">{t("全部 topic")}</span>
           <span className="shrink-0 text-10 tabular-nums text-faint">
             {formatNumber(tree.totalMessages)}
           </span>
@@ -150,13 +156,13 @@ export function TopicSidebar({ width }: { width: number }) {
         <div className="shrink-0 px-3 pb-2">
           <div
             className="flex items-center gap-1 rounded-md border border-primary-border bg-primary-soft px-2 py-1 text-10-5 text-primary"
-            title={`当前 topic 筛选：${filterText}`}
+            title={t("当前 topic 筛选：{filter}", { filter: filterText })}
           >
             <Hash className="size-3 shrink-0" />
             <span className="min-w-0 flex-1 truncate font-mono">{filterText}</span>
             <button
               type="button"
-              aria-label="清除 topic 筛选"
+              aria-label={t("清除 topic 筛选")}
               onClick={clearTopic}
               className="-mr-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded text-primary/80 outline-none hover:bg-primary/15 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/45"
             >
@@ -170,7 +176,7 @@ export function TopicSidebar({ width }: { width: number }) {
 
       <div
         role="tree"
-        aria-label="topic 树"
+        aria-label={t("topic 树")}
         aria-multiselectable="false"
         className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3"
       >
@@ -180,10 +186,10 @@ export function TopicSidebar({ width }: { width: number }) {
               <ListTree className="size-4" />
             </span>
             <p className="text-11-5 font-medium text-muted-foreground">
-              当前范围还没有 topic
+              {t("当前范围还没有 topic")}
             </p>
             <p className="text-10-5 leading-relaxed text-faint">
-              收到报文后，这里会按 / 自动生成 topic 树。
+              {t("收到报文后，这里会按 / 自动生成 topic 树。")}
             </p>
           </div>
         ) : (
@@ -219,6 +225,7 @@ function TreeNodeRow({
   onSelect: (filter: TopicFilter) => void;
   topicFilter: TopicFilter | null;
 }) {
+  const t = useT();
   const hasChildren = node.children.length > 0;
   const isMixed = hasChildren && node.selfCount > 0;
   const isGroupSelected = topicFilter?.kind === "group" && topicFilter.path === node.path;
@@ -239,7 +246,11 @@ function TreeNodeRow({
         {hasChildren ? (
           <button
             type="button"
-            aria-label={isCollapsed ? `展开 ${node.path}` : `收起 ${node.path}`}
+            aria-label={
+              isCollapsed
+                ? t("展开 {path}", { path: node.path })
+                : t("收起 {path}", { path: node.path })
+            }
             onClick={() => onToggle(node.path)}
             className="flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45"
           >
@@ -256,7 +267,10 @@ function TreeNodeRow({
           type="button"
           title={
             hasChildren
-              ? `${node.path}（含子级，共 ${node.totalCount} 条）`
+              ? t("{path}（含子级，共 {count} 条）", {
+                  path: node.path,
+                  count: node.totalCount,
+                })
               : node.path
           }
           onClick={() =>
@@ -324,7 +338,7 @@ function TreeNodeRow({
               )}
             >
               <CornerDownRight className="size-3 shrink-0 opacity-70" />
-              <span className="truncate">仅本级</span>
+              <span className="truncate">{t("仅本级")}</span>
               <span
                 className={cn(
                   "ml-auto shrink-0 pl-1.5 text-10 tabular-nums",

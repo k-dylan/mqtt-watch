@@ -10,6 +10,7 @@ import { useResolvedTheme } from "@/hooks/useTheme";
 import { useTypography } from "@/hooks/useTypography";
 import { installNativeContextMenuGuard } from "@/lib/native-context-menu";
 import { useApp } from "@/lib/store";
+import { refreshSystemLocale, useLocale } from "@/lib/i18n";
 
 const TOAST_STYLE = {
   "--normal-bg": "var(--surface)",
@@ -27,6 +28,7 @@ const TOAST_STYLE = {
 export default function App() {
   const phase = useApp((s) => s.phase);
   const theme = useResolvedTheme();
+  const locale = useLocale();
   useTypography();
 
   useEffect(() => {
@@ -34,6 +36,16 @@ export default function App() {
   }, []);
 
   useEffect(() => installNativeContextMenuGuard(), []);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  useEffect(() => {
+    const onChange = () => refreshSystemLocale();
+    window.addEventListener("languagechange", onChange);
+    return () => window.removeEventListener("languagechange", onChange);
+  }, []);
 
   return (
     <TooltipProvider delayDuration={350} skipDelayDuration={150}>

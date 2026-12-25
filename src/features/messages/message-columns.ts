@@ -4,6 +4,8 @@
  * Topic 是列表的锚点列，始终显示；其余列均可隐藏。隐藏列后，剩余列
  * 直接共享全部可用宽度，所以 Topic / Payload 会自然获得更多空间。
  */
+import type { MessageKey } from "@/lib/i18n";
+
 export type OptionalMessageColumnId =
   | "time"
   | "service"
@@ -16,7 +18,7 @@ export type MessageColumnId = "topic" | OptionalMessageColumnId;
 
 export type MessageColumnDefinition = {
   id: MessageColumnId;
-  label: string;
+  labelKey: MessageKey;
   template: string;
 };
 
@@ -25,13 +27,13 @@ export type OptionalMessageColumnDefinition = MessageColumnDefinition & {
 };
 
 export const MESSAGE_COLUMNS: readonly MessageColumnDefinition[] = [
-  { id: "time", label: "时间", template: "92px" },
-  { id: "service", label: "服务", template: "minmax(72px,1.7fr)" },
-  { id: "topic", label: "Topic", template: "minmax(110px,2.9fr)" },
-  { id: "category", label: "分类", template: "minmax(64px,1.4fr)" },
-  { id: "qos", label: "QoS", template: "26px" },
-  { id: "retain", label: "Retain", template: "42px" },
-  { id: "payload", label: "Payload", template: "minmax(88px,2.6fr)" },
+  { id: "time", labelKey: "时间", template: "92px" },
+  { id: "service", labelKey: "服务", template: "minmax(72px,1.7fr)" },
+  { id: "topic", labelKey: "Topic", template: "minmax(110px,2.9fr)" },
+  { id: "category", labelKey: "分类", template: "minmax(64px,1.4fr)" },
+  { id: "qos", labelKey: "QoS", template: "26px" },
+  { id: "retain", labelKey: "Retain", template: "42px" },
+  { id: "payload", labelKey: "Payload", template: "minmax(88px,2.6fr)" },
 ];
 
 export const OPTIONAL_MESSAGE_COLUMNS: readonly OptionalMessageColumnDefinition[] =

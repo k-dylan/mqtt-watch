@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { KEYBOARD_RESIZE_STEP } from "@/lib/pane-layout";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type PaneResizerProps = {
@@ -29,6 +30,7 @@ export function PaneResizer({
   onResize,
   onReset,
 }: PaneResizerProps) {
+  const t = useT();
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -62,9 +64,9 @@ export function PaneResizer({
       aria-valuemin={Math.round(min)}
       aria-valuemax={Math.round(max)}
       aria-valuenow={Math.round(width)}
-      aria-valuetext={`${Math.round(width)} 像素`}
+      aria-valuetext={t("{width} 像素", { width: Math.round(width) })}
       tabIndex={0}
-      title={`${label}：拖动调整，双击恢复默认，方向键微调`}
+      title={t("{label}：拖动调整，双击恢复默认，方向键微调", { label })}
       style={{ left }}
       onPointerDown={(event) => {
         if (event.button !== 0) return;

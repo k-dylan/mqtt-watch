@@ -14,6 +14,7 @@ use base64::engine::general_purpose::{
 use base64::Engine;
 use flate2::read::MultiGzDecoder;
 
+use crate::i18n::tr;
 use crate::models::{ProcessorKind, ProcessorStep, ProcessorStepInput};
 
 /// Upper bound for one gzip step's decompressed output. gzip data is tiny for
@@ -41,18 +42,30 @@ pub fn normalize_chain(input: &[ProcessorStepInput]) -> Result<Vec<ProcessorStep
         let position = index + 1;
         let id = step.id.trim();
         if id.is_empty() {
-            return Err(format!("处理链第 {position} 步缺少步骤 id"));
+            return Err(tr(
+                format!("处理链第 {position} 步缺少步骤 id"),
+                format!("Processing chain step {position} is missing a step id"),
+            ));
         }
         if !seen.insert(id.to_string()) {
-            return Err(format!(
-                "处理链第 {position} 步的步骤 id「{id}」重复：步骤 id 必须唯一"
+            return Err(tr(
+                format!("处理链第 {position} 步的步骤 id「{id}」重复：步骤 id 必须唯一"),
+                format!(
+                    "Processing chain step {position} has duplicate step id “{id}”: step ids must be unique"
+                ),
             ));
         }
         let shown_kind = step.kind.trim();
         let kind = ProcessorKind::parse(shown_kind).ok_or_else(|| {
-            format!(
-                "处理链第 {position} 步的类型「{}」不受支持（仅支持 gzip、base64、hex）",
-                step.kind
+            tr(
+                format!(
+                    "处理链第 {position} 步的类型「{}」不受支持（仅支持 gzip、base64、hex）",
+                    step.kind
+                ),
+                format!(
+                    "Processing chain step {position} has unsupported type “{}” (supported: gzip, base64, hex)",
+                    step.kind
+                ),
             )
         })?;
         result.push(ProcessorStep {
@@ -70,11 +83,17 @@ pub fn validate_chain(chain: &[ProcessorStep]) -> Result<(), String> {
         let position = index + 1;
         let id = step.id.trim();
         if id.is_empty() {
-            return Err(format!("处理链第 {position} 步缺少步骤 id"));
+            return Err(tr(
+                format!("处理链第 {position} 步缺少步骤 id"),
+                format!("Processing chain step {position} is missing a step id"),
+            ));
         }
         if !seen.insert(id) {
-            return Err(format!(
-                "处理链第 {position} 步的步骤 id「{id}」重复：步骤 id 必须唯一"
+            return Err(tr(
+                format!("处理链第 {position} 步的步骤 id「{id}」重复：步骤 id 必须唯一"),
+                format!(
+                    "Processing chain step {position} has duplicate step id “{id}”: step ids must be unique"
+                ),
             ));
         }
     }
@@ -113,11 +132,20 @@ pub fn run_chain(chain: &[ProcessorStep], payload: &[u8]) -> ProcessingOutcome {
                 let kind = step.kind.label();
                 let id = step.id.trim();
                 let step_label = if id.is_empty() {
-                    format!("第 {position} 步 {kind}")
+                    tr(
+                        format!("第 {position} 步 {kind}"),
+                        format!("Step {position} {kind}"),
+                    )
                 } else {
-                    format!("第 {position} 步 {kind}（步骤 id：{id}）")
+                    tr(
+                        format!("第 {position} 步 {kind}（步骤 id：{id}）"),
+                        format!("Step {position} {kind} (step id: {id})"),
+                    )
                 };
-                return ProcessingOutcome::Error(format!("{step_label} 处理失败：{reason}"));
+                return ProcessingOutcome::Error(tr(
+                    format!("{step_label} 处理失败：{reason}"),
+                    format!("{step_label} failed: {reason}"),
+                ));
             }
         }
     }
@@ -136,13 +164,22 @@ fn decode_gzip_with_limit(input: &[u8], limit: usize) -> Result<Vec<u8>, String>
     // multiple gzip members (a valid gzip container).
     let mut decoder = MultiGzDecoder::new(input).take((limit as u64).saturating_add(1));
     let mut output = Vec::new();
-    decoder
-        .read_to_end(&mut output)
-        .map_err(|error| format!("gzip 解压失败：{error}"))?;
+    decoder.read_to_end(&mut output).map_err(|error| {
+        tr(
+            format!("gzip 解压失败：{error}"),
+            format!("gzip decompression failed: {error}"),
+        )
+    })?;
     if output.len() > limit {
-        return Err(format!(
-            "gzip 解压输出超过上限（{limit} 字节，约 {} MiB），已拒绝，避免解压炸弹占用过多内存",
-            limit / (1024 * 1024)
+        return Err(tr(
+            format!(
+                "gzip 解压输出超过上限（{limit} 字节，约 {} MiB），已拒绝，避免解压炸弹占用过多内存",
+                limit / (1024 * 1024)
+            ),
+            format!(
+                "gzip output exceeds the limit ({limit} bytes, about {} MiB); rejected to avoid excessive memory use from a decompression bomb",
+                limit / (1024 * 1024)
+            ),
         ));
     }
     Ok(output)
@@ -175,22 +212,34 @@ fn decode_base64(input: &[u8]) -> Result<Vec<u8>, String> {
             .position(|b| *b == b'+' || *b == b'/')
             .unwrap_or(0)
             + 1;
-        return Err(format!(
-            "第 {position} 个字符处混用了标准字母表（+ /）与 URL-safe 字母表（- _）"
+        return Err(tr(
+            format!("第 {position} 个字符处混用了标准字母表（+ /）与 URL-safe 字母表（- _）"),
+            format!(
+                "At character {position}: standard alphabet (+ /) and URL-safe alphabet (- _) are mixed"
+            ),
         ));
     }
 
     // `=` may only appear as the final one or two characters.
     if let Some(first_eq) = cleaned.iter().position(|b| *b == b'=') {
         if cleaned[first_eq..].iter().any(|b| *b != b'=') {
-            return Err(format!(
-                "第 {} 个字符 '=' 只能出现在末尾（填充字符不能夹在数据中间）",
-                first_eq + 1
+            return Err(tr(
+                format!(
+                    "第 {} 个字符 '=' 只能出现在末尾（填充字符不能夹在数据中间）",
+                    first_eq + 1
+                ),
+                format!(
+                    "At character {}: '=' may only appear at the end (padding cannot be in the middle)",
+                    first_eq + 1
+                ),
             ));
         }
         let pad_count = cleaned.len() - first_eq;
         if pad_count > 2 {
-            return Err(format!("末尾的 '=' 填充最多 2 个（实际 {pad_count} 个）"));
+            return Err(tr(
+                format!("末尾的 '=' 填充最多 2 个（实际 {pad_count} 个）"),
+                format!("At most 2 trailing '=' padding characters allowed (got {pad_count})"),
+            ));
         }
     }
 
@@ -203,20 +252,41 @@ fn decode_base64(input: &[u8]) -> Result<Vec<u8>, String> {
     };
 
     engine.decode(&cleaned).map_err(|error| match error {
-        base64::DecodeError::InvalidByte(offset, byte) => format!(
-            "第 {} 个字符 {} 不是合法的 Base64 字符",
-            offset + 1,
-            display_byte(byte)
+        base64::DecodeError::InvalidByte(offset, byte) => tr(
+            format!(
+                "第 {} 个字符 {} 不是合法的 Base64 字符",
+                offset + 1,
+                display_byte(byte)
+            ),
+            format!(
+                "At character {}: {} is not a valid Base64 character",
+                offset + 1,
+                display_byte(byte)
+            ),
         ),
         base64::DecodeError::InvalidLength(len) => {
-            format!("有效字符数为 {len}，不满足 Base64 的长度要求（末尾应为 2–4 个有效字符）")
+            tr(
+                format!("有效字符数为 {len}，不满足 Base64 的长度要求（末尾应为 2–4 个有效字符）"),
+                format!(
+                    "Effective character count is {len}, which does not satisfy Base64 length rules (should end with 2–4 effective characters)"
+                ),
+            )
         }
-        base64::DecodeError::InvalidLastSymbol { offset, symbol, .. } => format!(
-            "第 {} 个字符 {} 的末尾填充位不合法（输入可能被截断或损坏）",
-            offset + 1,
-            display_byte(symbol)
+        base64::DecodeError::InvalidLastSymbol { offset, symbol, .. } => tr(
+            format!(
+                "第 {} 个字符 {} 的末尾填充位不合法（输入可能被截断或损坏）",
+                offset + 1,
+                display_byte(symbol)
+            ),
+            format!(
+                "At character {}: {} has invalid trailing padding bits (input may be truncated or corrupted)",
+                offset + 1,
+                display_byte(symbol)
+            ),
         ),
-        base64::DecodeError::InvalidPadding => "填充字符 '=' 的数量或位置不合法".to_string(),
+        base64::DecodeError::InvalidPadding => {
+            tr("填充字符 '=' 的数量或位置不合法", "Invalid number or placement of '=' padding characters")
+        }
     })
 }
 
@@ -244,26 +314,43 @@ fn decode_hex(input: &[u8]) -> Result<Vec<u8>, String> {
         };
 
     if !digits.len().is_multiple_of(2) {
-        return Err(format!(
-            "十六进制字符数为奇数（{} 位），必须为偶数位",
-            digits.len()
+        return Err(tr(
+            format!("十六进制字符数为奇数（{} 位），必须为偶数位", digits.len()),
+            format!(
+                "Hex digit count is odd ({}), but must be even",
+                digits.len()
+            ),
         ));
     }
 
     let mut output = Vec::with_capacity(digits.len() / 2);
     for (pair_index, pair) in digits.chunks(2).enumerate() {
         let high = hex_value(pair[0]).ok_or_else(|| {
-            format!(
-                "第 {} 个有效字符 {} 不是十六进制字符（允许 0-9、a-f、A-F）",
-                pair_index * 2 + 1,
-                display_byte(pair[0])
+            tr(
+                format!(
+                    "第 {} 个有效字符 {} 不是十六进制字符（允许 0-9、a-f、A-F）",
+                    pair_index * 2 + 1,
+                    display_byte(pair[0])
+                ),
+                format!(
+                    "At effective character {}: {} is not a hex digit (allowed: 0-9, a-f, A-F)",
+                    pair_index * 2 + 1,
+                    display_byte(pair[0])
+                ),
             )
         })?;
         let low = hex_value(pair[1]).ok_or_else(|| {
-            format!(
-                "第 {} 个有效字符 {} 不是十六进制字符（允许 0-9、a-f、A-F）",
-                pair_index * 2 + 2,
-                display_byte(pair[1])
+            tr(
+                format!(
+                    "第 {} 个有效字符 {} 不是十六进制字符（允许 0-9、a-f、A-F）",
+                    pair_index * 2 + 2,
+                    display_byte(pair[1])
+                ),
+                format!(
+                    "At effective character {}: {} is not a hex digit (allowed: 0-9, a-f, A-F)",
+                    pair_index * 2 + 2,
+                    display_byte(pair[1])
+                ),
             )
         })?;
         output.push((high << 4) | low);

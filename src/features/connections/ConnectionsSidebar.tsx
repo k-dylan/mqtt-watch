@@ -24,17 +24,19 @@ import {
   STATUS_TEXT_CLASS,
 } from "@/lib/format";
 import { cn, initialOf } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import type { ConnectionRecord } from "@/lib/types";
 
 const iconActionClass =
   "inline-flex size-6 items-center justify-center rounded-[5px] text-muted-foreground outline-none transition-colors hover:bg-surface-3 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45";
 
 export function ConnectionsSidebar({ width }: { width: number }) {
+  const t = useT();
   const collapsed = useApp((s) => s.sidebarCollapsed);
   return (
     <aside
       id="services-pane"
-      aria-label="服务"
+      aria-label={t("服务")}
       style={{ width }}
       className="flex shrink-0 flex-col border-r border-border bg-sidebar"
     >
@@ -46,6 +48,7 @@ export function ConnectionsSidebar({ width }: { width: number }) {
 /* ------------------------------ 展开态 ------------------------------ */
 
 function ExpandedSidebar() {
+  const t = useT();
   const connections = useApp((s) => s.connections);
   const connectionFilter = useApp((s) => s.connectionFilter);
   const runtimes = useApp((s) => s.runtimes);
@@ -56,10 +59,10 @@ function ExpandedSidebar() {
   const connected = connectionGroups.connected.length;
   const reconnecting = connectionGroups.reconnecting.length;
   const summaryParts = [
-    `${connections.length} 个服务`,
-    `${connected} 已连接`,
-    ...(reconnecting > 0 ? [`${reconnecting} 重连中`] : []),
-    `${formatNumber(messageCount)} 条`,
+    t("{count} 个服务", { count: connections.length }),
+    t("{count} 已连接", { count: connected }),
+    ...(reconnecting > 0 ? [t("{count} 重连中", { count: reconnecting })] : []),
+    t("{count} 条", { count: formatNumber(messageCount) }),
   ];
   const summary = summaryParts.join(" · ");
 
@@ -68,26 +71,26 @@ function ExpandedSidebar() {
       <div className="flex h-10 shrink-0 items-center justify-between gap-1 px-2.5 pt-1">
         <div className="flex items-baseline gap-1.5">
           <h2 className="text-11 font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-            服务
+            {t("服务")}
           </h2>
           <span className="text-10 tabular-nums text-faint">{connections.length}</span>
         </div>
         <div className="flex items-center gap-0.5">
-          <Hint label="添加服务">
+          <Hint label={t("添加服务")}>
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="添加服务"
+              aria-label={t("添加服务")}
               onClick={() => useApp.getState().openConnectionDialog(null)}
             >
               <Plus className="size-3.5" />
             </Button>
           </Hint>
-          <Hint label="收起服务栏">
+          <Hint label={t("收起服务栏")}>
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label="收起服务栏"
+              aria-label={t("收起服务栏")}
               onClick={() => useApp.getState().setSidebarCollapsed(true)}
             >
               <PanelLeftClose className="size-3.5" />
@@ -120,9 +123,9 @@ function ExpandedSidebar() {
           />
           <span className="min-w-0 flex-1">
             <span className="block text-12-5 font-medium leading-[1.28] text-foreground">
-              全部服务
+              {t("全部服务")}
             </span>
-            <span className="mt-0.5 block truncate text-10-5 leading-[1.333] text-muted-foreground" title={summary}>
+            <span className="mt-0.5 block break-words text-10-5 leading-[1.333] text-muted-foreground" title={summary}>
               {summary}
             </span>
           </span>
@@ -143,7 +146,7 @@ function ExpandedSidebar() {
               className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-11 text-muted-foreground outline-none transition-colors hover:bg-nav-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <Plus className="size-3.5" />
-              添加服务
+              {t("添加服务")}
             </button>
           </div>
         )}
@@ -156,7 +159,7 @@ function ExpandedSidebar() {
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-11-5 text-muted-foreground outline-none transition-colors hover:bg-nav-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <Tags className="size-3.5" />
-          分类管理
+          {t("分类管理")}
           <span className="ml-auto rounded-full bg-surface-3 px-1.5 py-px text-10 tabular-nums text-muted-foreground">
             {categories.length}
           </span>
@@ -167,15 +170,16 @@ function ExpandedSidebar() {
 }
 
 function EmptyServices() {
+  const t = useT();
   return (
     <div className="mx-1 mt-2 flex flex-col items-center gap-2 rounded-lg border border-dashed border-border-strong/70 bg-surface/50 px-3 py-5 text-center">
       <span className="flex size-8 items-center justify-center rounded-full bg-surface-3 text-muted-foreground">
         <Server className="size-4" />
       </span>
       <div>
-        <p className="text-11-5 font-medium text-foreground">还没有保存的服务</p>
+        <p className="text-11-5 font-medium text-foreground">{t("还没有保存的服务")}</p>
         <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
-          添加一个 MQTT 服务，连接后即可开始监听。
+          {t("添加一个 MQTT 服务，连接后即可开始监听。")}
         </p>
       </div>
       <Button
@@ -184,13 +188,14 @@ function EmptyServices() {
         onClick={() => useApp.getState().openConnectionDialog(null)}
       >
         <Plus className="size-3" />
-        添加服务
+        {t("添加服务")}
       </Button>
     </div>
   );
 }
 
 function ServiceRow({ conn }: { conn: ConnectionRecord }) {
+  const t = useT();
   const runtime = useApp((s) => s.runtimes[conn.id]);
   const active = useApp((s) => s.connectionFilter === conn.id);
   const subErrorCount = useApp((s) => s.subscriptionErrors[conn.id]?.length ?? 0);
@@ -201,12 +206,12 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
   const isBusy = runtime?.status === "connecting" || runtime?.status === "reconnecting";
 
   const connectLabel = isConnected
-    ? "断开连接"
+    ? t("断开连接")
     : isBusy
-      ? "停止连接"
+      ? t("停止连接")
       : hasError
-        ? "重新连接"
-        : "连接";
+        ? t("重新连接")
+        : t("连接服务");
 
   const handleConnectToggle = () => {
     const store = useApp.getState();
@@ -245,7 +250,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
                 active ? "font-medium text-foreground" : "text-foreground/90",
               )}
             >
-              {conn.name || "未命名服务"}
+              {conn.name || t("未命名服务")}
             </span>
             <span
               className={cn(
@@ -260,7 +265,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
               {subErrorCount > 0 && (
                 <span className="inline-flex shrink-0 items-center gap-0.5 text-[var(--warn)]">
                   <AlertTriangle className="size-2.5" />
-                  {subErrorCount} 订阅失败
+                  {t("{count} 订阅失败", { count: subErrorCount })}
                 </span>
               )}
             </span>
@@ -275,10 +280,10 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
                 : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
             )}
           >
-            <Hint label="编辑服务">
+            <Hint label={t("编辑服务")}>
               <button
                 type="button"
-                aria-label={`编辑服务：${conn.name}`}
+                aria-label={t("编辑服务：{name}", { name: conn.name })}
                 onClick={() => useApp.getState().openConnectionDialog(conn.id)}
                 className={iconActionClass}
               >
@@ -289,7 +294,10 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
           <Hint label={connectLabel}>
             <button
               type="button"
-              aria-label={`${connectLabel}：${conn.name}`}
+              aria-label={t("{action}：{name}", {
+                action: connectLabel,
+                name: conn.name,
+              })}
               onClick={handleConnectToggle}
               className={cn(
                 iconActionClass,
@@ -323,7 +331,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
                 onClick={() => void useApp.getState().connectConnection(conn.id)}
                 className="font-medium text-destructive underline-offset-2 hover:underline"
               >
-                重试连接
+                {t("重试连接")}
               </button>
             )}
             {eff === "reconnecting" && (
@@ -332,7 +340,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
                 onClick={() => void useApp.getState().disconnectConnection(conn.id)}
                 className="font-medium text-destructive underline-offset-2 hover:underline"
               >
-                停止重连
+                {t("停止重连")}
               </button>
             )}
             {subErrorCount > 0 && (
@@ -341,7 +349,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
                 onClick={() => useApp.getState().openConnectionDialog(conn.id)}
                 className="font-medium text-destructive underline-offset-2 hover:underline"
               >
-                检查订阅
+                {t("检查订阅")}
               </button>
             )}
           </div>
@@ -352,14 +360,14 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
         <div className="mx-2 mb-2 flex items-start gap-1.5 rounded-md border border-warn-border bg-warn-soft px-2 py-1.5 text-10-5 leading-relaxed text-warn">
           <AlertTriangle className="mt-[1px] size-3 shrink-0" />
           <span className="min-w-0 flex-1">
-            {subErrorCount} 项订阅未生效，详情见右侧提示。
+            {t("{count} 项订阅未生效，详情见右侧提示。", { count: subErrorCount })}
           </span>
           <button
             type="button"
             onClick={() => useApp.getState().openConnectionDialog(conn.id)}
             className="shrink-0 font-medium underline-offset-2 hover:underline"
           >
-            检查
+            {t("检查")}
           </button>
         </div>
       )}
@@ -370,26 +378,27 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
 /* ------------------------------ 收起态 ------------------------------ */
 
 function CollapsedSidebar() {
+  const t = useT();
   const connections = useApp((s) => s.connections);
   const connectionFilter = useApp((s) => s.connectionFilter);
   const runtimes = useApp((s) => s.runtimes);
 
   return (
     <div className="flex h-full flex-col items-center gap-1 py-2">
-      <Hint label="展开服务栏" side="right">
+      <Hint label={t("展开服务栏")} side="right">
         <button
           type="button"
-          aria-label="展开服务栏"
+          aria-label={t("展开服务栏")}
           onClick={() => useApp.getState().setSidebarCollapsed(false)}
           className={iconActionClass}
         >
           <PanelLeftOpen className="size-4" />
         </button>
       </Hint>
-      <Hint label="添加服务" side="right">
+      <Hint label={t("添加服务")} side="right">
         <button
           type="button"
-          aria-label="添加服务"
+          aria-label={t("添加服务")}
           onClick={() => useApp.getState().openConnectionDialog(null)}
           className={iconActionClass}
         >
@@ -398,10 +407,10 @@ function CollapsedSidebar() {
       </Hint>
       <div className="my-1 h-px w-6 bg-border" aria-hidden="true" />
 
-      <Hint label="全部服务" side="right">
+      <Hint label={t("全部服务")} side="right">
         <button
           type="button"
-          aria-label="全部服务"
+          aria-label={t("全部服务")}
           aria-pressed={connectionFilter === null}
           onClick={() => useApp.getState().setConnectionFilter(null)}
           className={cn(
@@ -423,7 +432,9 @@ function CollapsedSidebar() {
               side="right"
               label={
                 <span className="block">
-                  <span className="block font-medium">{conn.name || "未命名服务"}</span>
+                  <span className="block font-medium">
+                    {conn.name || t("未命名服务")}
+                  </span>
                   <span className="block opacity-80">{statusLabel(runtime)}</span>
                   {runtime?.error ? (
                     <span className="mt-0.5 block max-w-[220px] opacity-80">{runtime.error}</span>
@@ -433,7 +444,10 @@ function CollapsedSidebar() {
             >
               <button
                 type="button"
-                aria-label={`${conn.name || "未命名服务"}（${statusLabel(runtime)}）`}
+                aria-label={t("{name}（{status}）", {
+                  name: conn.name || t("未命名服务"),
+                  status: statusLabel(runtime),
+                })}
                 aria-pressed={active}
                 onClick={() => useApp.getState().setConnectionFilter(conn.id)}
                 className={cn(
@@ -454,10 +468,10 @@ function CollapsedSidebar() {
       </div>
 
       <div className="mt-auto flex flex-col items-center gap-1 border-t border-border pt-2">
-        <Hint label="分类管理" side="right">
+        <Hint label={t("分类管理")} side="right">
           <button
             type="button"
-            aria-label="分类管理"
+            aria-label={t("分类管理")}
             onClick={() => useApp.getState().openCategoriesDialog()}
             className={iconActionClass}
           >

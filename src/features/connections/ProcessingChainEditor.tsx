@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn, generateId } from "@/lib/utils";
 import type { ProcessorKind, ProcessorStep } from "@/lib/types";
 import { PROCESSOR_OPTIONS, processorLabel } from "@/lib/processor-options";
+import { useT } from "@/lib/i18n";
 
 /**
  * 处理链编辑：gzip / base64 / hex 的添加、上移、下移、删除。
@@ -17,6 +18,7 @@ export function ProcessingChainEditor({
   onChange: (steps: ProcessorStep[]) => void;
   disabled?: boolean;
 }) {
+  const t = useT();
   const add = (kind: ProcessorKind) => {
     onChange([...steps, { id: generateId("step"), kind }]);
   };
@@ -42,10 +44,10 @@ export function ProcessingChainEditor({
     <div>
       {steps.length === 0 ? (
         <div className="rounded-md border border-dashed border-border-strong bg-surface-2 px-3 py-2.5 text-11 leading-relaxed text-muted-foreground">
-          未配置处理链：直接使用原始 payload 作为可读文本、搜索与默认来源。
+          {t("未配置处理链：直接使用原始 payload 作为可读文本、搜索与默认来源。")}
         </div>
       ) : (
-        <ol className="space-y-1.5" aria-label="处理步骤（按执行顺序）">
+        <ol className="space-y-1.5" aria-label={t("处理步骤（按执行顺序）")}>
           {steps.map((step, index) => {
             const meta = PROCESSOR_OPTIONS.find((option) => option.kind === step.kind);
             return (
@@ -61,14 +63,14 @@ export function ProcessingChainEditor({
                     {processorLabel(step.kind)}
                   </span>
                   <span className="mt-0.5 block truncate text-10 leading-tight text-faint">
-                    {meta?.description}
+                    {meta ? t(meta.descriptionKey) : null}
                   </span>
                 </span>
                 <div className="flex shrink-0 items-center gap-0.5">
                   <button
                     type="button"
-                    aria-label={`上移第 ${index + 1} 步`}
-                    title="上移"
+                    aria-label={t("上移第 {index} 步", { index: index + 1 })}
+                    title={t("上移")}
                     disabled={disabled || index === 0}
                     onClick={() => move(index, -1)}
                     className={iconBtn}
@@ -77,8 +79,8 @@ export function ProcessingChainEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label={`下移第 ${index + 1} 步`}
-                    title="下移"
+                    aria-label={t("下移第 {index} 步", { index: index + 1 })}
+                    title={t("下移")}
                     disabled={disabled || index === steps.length - 1}
                     onClick={() => move(index, 1)}
                     className={iconBtn}
@@ -87,8 +89,11 @@ export function ProcessingChainEditor({
                   </button>
                   <button
                     type="button"
-                    aria-label={`删除第 ${index + 1} 步（${processorLabel(step.kind)}）`}
-                    title="删除步骤"
+                    aria-label={t("删除第 {index} 步（{kind}）", {
+                      index: index + 1,
+                      kind: processorLabel(step.kind),
+                    })}
+                    title={t("删除步骤")}
                     disabled={disabled}
                     onClick={() => remove(index)}
                     className={cn(iconBtn, "hover:bg-destructive-soft hover:text-destructive")}
@@ -103,7 +108,7 @@ export function ProcessingChainEditor({
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-10 text-faint">添加步骤</span>
+        <span className="text-10 text-faint">{t("添加步骤")}</span>
         {PROCESSOR_OPTIONS.map((option) => (
           <Button
             key={option.kind}
@@ -111,18 +116,19 @@ export function ProcessingChainEditor({
             size="xs"
             variant="outline"
             disabled={disabled}
-            title={option.description}
+            title={t(option.descriptionKey)}
             onClick={() => add(option.kind)}
           >
             <Plus className="size-3" />
-            {option.label}
+            {t(option.labelKey)}
           </Button>
         ))}
       </div>
 
       <p className="mt-2 text-10 leading-relaxed text-faint">
-        按从上到下的顺序执行，上一步的输出作为下一步的输入。任一步失败，该条报文标记为处理失败并回退原始
-        payload；原始字节始终保留。保存后缓冲内已有报文会按新链重新计算。
+        {t(
+          "按从上到下的顺序执行，上一步的输出作为下一步的输入。任一步失败，该条报文标记为处理失败并回退原始 payload；原始字节始终保留。保存后缓冲内已有报文会按新链重新计算。",
+        )}
       </p>
     </div>
   );

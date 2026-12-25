@@ -1,17 +1,19 @@
+import type { MessageKey } from "./i18n";
+
 /** 分类颜色色板（#RRGGBB），与后端校验保持一致。 */
-export const CATEGORY_COLORS: { value: string; label: string }[] = [
-  { value: "#e11d48", label: "玫红" },
-  { value: "#ea580c", label: "橙" },
-  { value: "#d97706", label: "琥珀" },
-  { value: "#65a30d", label: "青柠" },
-  { value: "#16a34a", label: "绿" },
-  { value: "#0d9488", label: "青" },
-  { value: "#0891b2", label: "天蓝" },
-  { value: "#2563eb", label: "蓝" },
-  { value: "#4f46e5", label: "靛蓝" },
-  { value: "#7c3aed", label: "紫" },
-  { value: "#c026d3", label: "品红" },
-  { value: "#64748b", label: "灰" },
+export const CATEGORY_COLORS: { value: string; labelKey: MessageKey }[] = [
+  { value: "#e11d48", labelKey: "玫红" },
+  { value: "#ea580c", labelKey: "橙" },
+  { value: "#d97706", labelKey: "琥珀" },
+  { value: "#65a30d", labelKey: "青柠" },
+  { value: "#16a34a", labelKey: "绿" },
+  { value: "#0d9488", labelKey: "青" },
+  { value: "#0891b2", labelKey: "天蓝" },
+  { value: "#2563eb", labelKey: "蓝" },
+  { value: "#4f46e5", labelKey: "靛蓝" },
+  { value: "#7c3aed", labelKey: "紫" },
+  { value: "#c026d3", labelKey: "品红" },
+  { value: "#64748b", labelKey: "灰" },
 ];
 
 export const DEFAULT_CATEGORY_COLOR = "#0d9488";

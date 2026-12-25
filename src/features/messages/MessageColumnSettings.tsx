@@ -15,6 +15,7 @@ import {
   OPTIONAL_MESSAGE_COLUMNS,
 } from "./message-columns";
 import type { MessageColumnControls } from "./useMessageColumns";
+import { useT } from "@/lib/i18n";
 
 /**
  * 「列设置」菜单：逐列切换显示/隐藏，并提供精简显示与恢复默认。
@@ -26,6 +27,7 @@ export function MessageColumnSettings({
   showAllColumns,
   showCompactColumns,
 }: MessageColumnControls) {
+  const t = useT();
   const hidden = useMemo(() => new Set(hiddenColumns), [hiddenColumns]);
   const compactActive =
     hiddenColumns.length === COMPACT_HIDDEN_COLUMNS.length &&
@@ -38,15 +40,15 @@ export function MessageColumnSettings({
           size="sm"
           variant="ghost"
           className="h-7 shrink-0 gap-1 px-2"
-          aria-label="列设置"
-          title="选择报文列表要显示的列"
+          aria-label={t("列设置")}
+          title={t("选择报文列表要显示的列")}
         >
           <Columns3 className="size-3.5" />
-          列设置
+          {t("列设置")}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel>显示列</DropdownMenuLabel>
+        <DropdownMenuLabel>{t("显示列")}</DropdownMenuLabel>
         {OPTIONAL_MESSAGE_COLUMNS.map((column) => (
           <DropdownMenuCheckboxItem
             key={column.id}
@@ -54,7 +56,7 @@ export function MessageColumnSettings({
             onCheckedChange={() => toggleColumn(column.id)}
             onSelect={(event) => event.preventDefault()}
           >
-            {column.label}
+            {t(column.labelKey)}
           </DropdownMenuCheckboxItem>
         ))}
         <DropdownMenuSeparator />
@@ -63,19 +65,19 @@ export function MessageColumnSettings({
           disabled={compactActive}
         >
           <span className="flex flex-col gap-0.5">
-            <span>精简显示</span>
-            <span className="text-10 text-faint">时间 + Topic + Payload</span>
+            <span>{t("精简显示")}</span>
+            <span className="text-10 text-faint">{t("时间 + Topic + Payload")}</span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem
           onSelect={showAllColumns}
           disabled={hiddenColumns.length === 0}
         >
-          恢复默认列
+          {t("恢复默认列")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <div className="px-2 pb-1 pt-0.5 text-10 text-faint">
-          Topic 列始终显示
+          {t("Topic 列始终显示")}
         </div>
       </DropdownMenuContent>
     </DropdownMenu>

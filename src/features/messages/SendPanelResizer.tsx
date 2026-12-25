@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { KEYBOARD_RESIZE_STEP } from "@/lib/pane-layout";
+import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type SendPanelResizerProps = {
@@ -22,6 +23,7 @@ export function SendPanelResizer({
   onChange,
   onReset,
 }: SendPanelResizerProps) {
+  const t = useT();
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -50,14 +52,14 @@ export function SendPanelResizer({
     <div
       role="separator"
       aria-orientation="horizontal"
-      aria-label="调整发送区高度"
+      aria-label={t("调整发送区高度")}
       aria-controls="send-panel"
       aria-valuemin={Math.round(min)}
       aria-valuemax={Math.round(max)}
       aria-valuenow={Math.round(height)}
-      aria-valuetext={`${Math.round(height)} 像素`}
+      aria-valuetext={t("{width} 像素", { width: Math.round(height) })}
       tabIndex={0}
-      title="拖动调整发送区高度，双击恢复默认，方向键微调"
+      title={t("拖动调整发送区高度，双击恢复默认，方向键微调")}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();

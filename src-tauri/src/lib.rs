@@ -1,6 +1,7 @@
 mod buffer;
 mod categories;
 mod commands;
+mod i18n;
 mod models;
 mod mqtt;
 #[cfg(target_os = "macos")]
@@ -33,9 +34,14 @@ pub fn run() {
 
             let state = match app.path().app_data_dir() {
                 Ok(data_dir) => AppState::initialize(data_dir, passwords, sink),
-                Err(error) => {
-                    AppState::failed(format!("无法定位应用数据目录：{error}"), passwords, sink)
-                }
+                Err(error) => AppState::failed(
+                    i18n::tr(
+                        format!("无法定位应用数据目录：{error}"),
+                        format!("Unable to locate the app data directory: {error}"),
+                    ),
+                    passwords,
+                    sink,
+                ),
             };
 
             app.manage(state.clone());

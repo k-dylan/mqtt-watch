@@ -14,6 +14,7 @@ import type {
   PublishInput,
   SubscriptionErrorEvent,
 } from "./types";
+import { t } from "./i18n";
 
 /** 是否运行在 Tauri WebView 内。 */
 export function isTauriRuntime(): boolean {
@@ -35,8 +36,11 @@ export function isMockMode(): boolean {
   }
 }
 
-const NOT_TAURI_MESSAGE =
-  "未检测到 Tauri 运行环境。请在 MQTT Watch 桌面应用中打开（开发走查可在浏览器地址后加 ?mock=1）。";
+function notTauriMessage(): string {
+  return t(
+    "未检测到 Tauri 运行环境。请在 MQTT Watch 桌面应用中打开（开发走查可在浏览器地址后加 ?mock=1）。",
+  );
+}
 
 type MockBackendInstance = import("./mock").MockBackend;
 let mockPromise: Promise<MockBackendInstance> | null = null;
@@ -44,7 +48,7 @@ let mockPromise: Promise<MockBackendInstance> | null = null;
 async function getMock(): Promise<MockBackendInstance> {
   // 静态可判定的 DEV 守卫：让生产构建能把演示后端整块摇掉。
   if (!import.meta.env.DEV) {
-    throw new Error("演示后端仅在开发模式可用。");
+    throw new Error(t("演示后端仅在开发模式可用。"));
   }
   if (!mockPromise) {
     mockPromise = import("./mock").then((mod) => new mod.MockBackend());
@@ -67,7 +71,7 @@ export async function listenEvent<K extends keyof AppEventMap>(
     const mock = await getMock();
     return mock.on(event, handler as (payload: unknown) => void);
   }
-  if (!isTauriRuntime()) throw new Error(NOT_TAURI_MESSAGE);
+  if (!isTauriRuntime()) throw new Error(notTauriMessage());
   return listen<AppEventMap[K]>(event, (e) => handler(e.payload));
 }
 
@@ -79,7 +83,7 @@ async function invokeCommand<T>(
     const mock = await getMock();
     return (await mock.invoke(command, args ?? {})) as T;
   }
-  if (!isTauriRuntime()) throw new Error(NOT_TAURI_MESSAGE);
+  if (!isTauriRuntime()) throw new Error(notTauriMessage());
   return invoke<T>(command, args);
 }
 

@@ -1,4 +1,5 @@
 import type { TopicFilter } from "./types";
+import { t } from "./i18n";
 
 /**
  * 校验 MQTT topic filter（订阅与分类规则共用）。
@@ -11,12 +12,12 @@ import type { TopicFilter } from "./types";
  */
 export function validateTopicFilter(input: string): string | null {
   const filter = input.trim();
-  if (filter.length === 0) return "请输入 topic filter";
-  if (filter.includes("\u0000")) return "topic filter 不能包含空字符";
+  if (filter.length === 0) return t("请输入 topic filter");
+  if (filter.includes("\u0000")) return t("topic filter 不能包含空字符");
   // UTF-8 字节长度上限（MQTT 3.1.1 / 5 均为 65535 字节）
   try {
     if (new TextEncoder().encode(filter).length > 65535) {
-      return "topic filter 过长（最多 65535 字节）";
+      return t("topic filter 过长（最多 65535 字节）");
     }
   } catch {
     /* 忽略编码异常 */
@@ -30,20 +31,27 @@ export function validateTopicFilter(input: string): string | null {
     if (hashAt !== -1) {
       const pos = offset + hashAt + 1;
       if (level !== "#") {
-        return `第 ${pos} 个字符处：通配符 # 必须单独占据一级（例如 factory/#）`;
+        return t("第 {position} 个字符处：通配符 # 必须单独占据一级（例如 factory/#）", {
+          position: pos,
+        });
       }
       if (i !== levels.length - 1) {
-        return `第 ${pos} 个字符处：通配符 # 只能出现在最后一级`;
+        return t("第 {position} 个字符处：通配符 # 只能出现在最后一级", { position: pos });
       }
     }
     const plusAt = level.indexOf("+");
     if (plusAt !== -1) {
       const pos = offset + plusAt + 1;
       if (level !== "+") {
-        return `第 ${pos} 个字符处：通配符 + 必须单独占据一级（例如 factory/+/state）`;
+        return t(
+          "第 {position} 个字符处：通配符 + 必须单独占据一级（例如 factory/+/state）",
+          { position: pos },
+        );
       }
       if (level.indexOf("+", plusAt + 1) !== -1) {
-        return `第 ${offset + level.indexOf("+", plusAt + 1) + 1} 个字符处：通配符 + 必须单独占据一级`;
+        return t("第 {position} 个字符处：通配符 + 必须单独占据一级", {
+          position: offset + level.indexOf("+", plusAt + 1) + 1,
+        });
       }
     }
     offset += level.length + 1;
@@ -182,5 +190,5 @@ export function collectGroupPaths(roots: TopicTreeNode[]): string[] {
 
 /** 树节点展示文案：空片段用 (空段) 占位避免视觉空白。 */
 export function topicSegmentLabel(segment: string): string {
-  return segment === "" ? "(空段)" : segment;
+  return segment === "" ? t("(空段)") : segment;
 }

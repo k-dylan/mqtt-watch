@@ -17,6 +17,7 @@ use base64::Engine;
 use chrono::{Local, SecondsFormat, TimeZone};
 use serde::Serialize;
 
+use crate::i18n::tr;
 use crate::models::{ExportFilters, ExportFormat, PersistedState, ProcessingStatus};
 
 /// File name of the persisted state under `app_data_dir()`.
@@ -47,10 +48,16 @@ pub fn load_state(data_dir: &Path) -> Result<Option<PersistedState>, String> {
     match std::fs::read(&path) {
         Ok(bytes) => match serde_json::from_slice::<PersistedState>(&bytes) {
             Ok(state) => Ok(Some(state)),
-            Err(error) => Err(format!("无法解析状态文件 {}：{error}", path.display())),
+            Err(error) => Err(tr(
+                format!("无法解析状态文件 {}：{error}", path.display()),
+                format!("Cannot parse the state file {}: {error}", path.display()),
+            )),
         },
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("无法读取状态文件 {}：{error}", path.display())),
+        Err(error) => Err(tr(
+            format!("无法读取状态文件 {}：{error}", path.display()),
+            format!("Cannot read the state file {}: {error}", path.display()),
+        )),
     }
 }
 
@@ -59,11 +66,22 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// Atomically write `state.json`: temp file in the same directory → fsync →
 /// rename. Creates the data directory if needed.
 pub fn save_state(data_dir: &Path, state: &PersistedState) -> Result<(), String> {
-    std::fs::create_dir_all(data_dir)
-        .map_err(|error| format!("无法创建应用数据目录（{}）：{error}", data_dir.display()))?;
+    std::fs::create_dir_all(data_dir).map_err(|error| {
+        tr(
+            format!("无法创建应用数据目录（{}）：{error}", data_dir.display()),
+            format!(
+                "Cannot create the app data directory ({}): {error}",
+                data_dir.display()
+            ),
+        )
+    })?;
 
-    let json =
-        serde_json::to_vec_pretty(state).map_err(|error| format!("序列化状态失败：{error}"))?;
+    let json = serde_json::to_vec_pretty(state).map_err(|error| {
+        tr(
+            format!("序列化状态失败：{error}"),
+            format!("Failed to serialize state: {error}"),
+        )
+    })?;
     let target = state_path(data_dir);
     let temp = data_dir.join(format!(
         ".{STATE_FILE_NAME}.tmp-{}-{}",
@@ -87,12 +105,24 @@ pub fn save_state(data_dir: &Path, state: &PersistedState) -> Result<(), String>
 
     if let Err(error) = write_result {
         let _ = std::fs::remove_file(&temp);
-        return Err(format!("写入状态文件失败（{}）：{error}", target.display()));
+        return Err(tr(
+            format!("写入状态文件失败（{}）：{error}", target.display()),
+            format!(
+                "Failed to write the state file ({}): {error}",
+                target.display()
+            ),
+        ));
     }
 
     if let Err(error) = std::fs::rename(&temp, &target) {
         let _ = std::fs::remove_file(&temp);
-        return Err(format!("替换状态文件失败（{}）：{error}", target.display()));
+        return Err(tr(
+            format!("替换状态文件失败（{}）：{error}", target.display()),
+            format!(
+                "Failed to replace the state file ({}): {error}",
+                target.display()
+            ),
+        ));
     }
 
     // Best-effort directory fsync so the rename survives a crash.
@@ -125,8 +155,13 @@ pub struct KeychainPasswordStore;
 
 fn keychain_entry(connection_id: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(KEYCHAIN_SERVICE, connection_id).map_err(|error| {
-        format!(
-            "无法访问 macOS 钥匙串（service={KEYCHAIN_SERVICE}，account={connection_id}）：{error}"
+        tr(
+            format!(
+                "无法访问 macOS 钥匙串（service={KEYCHAIN_SERVICE}，account={connection_id}）：{error}"
+            ),
+            format!(
+                "Cannot access the macOS Keychain (service={KEYCHAIN_SERVICE}, account={connection_id}): {error}"
+            ),
         )
     })
 }
@@ -140,7 +175,10 @@ impl PasswordStore for KeychainPasswordStore {
                 if matches!(error, keyring::Error::NoEntry) {
                     Ok(None)
                 } else {
-                    Err(format!("读取钥匙串密码失败：{error}"))
+                    Err(tr(
+                        format!("读取钥匙串密码失败：{error}"),
+                        format!("Failed to read the Keychain password: {error}"),
+                    ))
                 }
             }
         }
@@ -148,9 +186,12 @@ impl PasswordStore for KeychainPasswordStore {
 
     fn set(&self, connection_id: &str, password: &str) -> Result<(), String> {
         let entry = keychain_entry(connection_id)?;
-        entry
-            .set_password(password)
-            .map_err(|error| format!("写入钥匙串密码失败：{error}"))
+        entry.set_password(password).map_err(|error| {
+            tr(
+                format!("写入钥匙串密码失败：{error}"),
+                format!("Failed to write the Keychain password: {error}"),
+            )
+        })
     }
 
     fn delete(&self, connection_id: &str) -> Result<(), String> {
@@ -161,7 +202,10 @@ impl PasswordStore for KeychainPasswordStore {
                 if matches!(error, keyring::Error::NoEntry) {
                     Ok(())
                 } else {
-                    Err(format!("删除钥匙串凭据失败：{error}"))
+                    Err(tr(
+                        format!("删除钥匙串凭据失败：{error}"),
+                        format!("Failed to delete the Keychain credential: {error}"),
+                    ))
                 }
             }
         }
@@ -319,7 +363,12 @@ fn build_json_export(
         filters,
         messages,
     };
-    serde_json::to_vec_pretty(&document).map_err(|error| format!("序列化导出 JSON 失败：{error}"))
+    serde_json::to_vec_pretty(&document).map_err(|error| {
+        tr(
+            format!("序列化导出 JSON 失败：{error}"),
+            format!("Failed to serialize export JSON: {error}"),
+        )
+    })
 }
 
 fn csv_escape(field: &str) -> String {
@@ -405,9 +454,14 @@ pub fn build_export_bytes(
 /// rewrites or extends the path; failures are returned as displayable errors.
 pub fn write_export_file(path: &str, bytes: &[u8]) -> Result<(), String> {
     if path.trim().is_empty() {
-        return Err("导出路径不能为空".to_string());
+        return Err(tr("导出路径不能为空", "Export path is required"));
     }
-    std::fs::write(path, bytes).map_err(|error| format!("写入导出文件失败（{path}）：{error}"))
+    std::fs::write(path, bytes).map_err(|error| {
+        tr(
+            format!("写入导出文件失败（{path}）：{error}"),
+            format!("Failed to write the export file ({path}): {error}"),
+        )
+    })
 }
 
 #[cfg(test)]
@@ -454,6 +508,7 @@ mod tests {
             preferences: Preferences {
                 message_limit_per_connection: 5000,
                 theme: ThemePreference::Dark,
+                language: crate::models::LanguagePreference::System,
                 ui_font: UiFontPreference::Songti,
                 ui_font_size: 13.0,
                 mono_font: MonoFontPreference::Menlo,

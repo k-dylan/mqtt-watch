@@ -1,5 +1,6 @@
 import { base64ToBytes, decodeUtf8, getSourceBytes } from "./payload";
 import type { MessageDto, PublishInput, PublishPayloadFormat } from "./types";
+import { t } from "./i18n";
 
 /** Matches MAX_PACKET_SIZE on the Rust side (rumqttc max packet size, both ways). */
 export const MAX_PUBLISH_PACKET_BYTES = 32 * 1024 * 1024;
@@ -82,7 +83,10 @@ export function parsePublishPayload(
       if (!HEX_DIGIT.test(ch)) {
         return {
           ok: false,
-          error: `HEX 第 ${i + 1} 个字符「${ch}」不是十六进制数字（只允许 0-9、a-f、A-F 和空白）`,
+          error: t(
+            "HEX 第 {position} 个字符「{char}」不是十六进制数字（只允许 0-9、a-f、A-F 和空白）",
+            { position: i + 1, char: ch },
+          ),
         };
       }
       digits += ch;
@@ -90,7 +94,9 @@ export function parsePublishPayload(
     if (digits.length % 2 !== 0) {
       return {
         ok: false,
-        error: `HEX 需要偶数个十六进制数字（当前 ${digits.length} 位）`,
+        error: t("HEX 需要偶数个十六进制数字（当前 {count} 位）", {
+          count: digits.length,
+        }),
       };
     }
     const bytes = new Uint8Array(digits.length / 2);
@@ -105,13 +111,15 @@ export function parsePublishPayload(
   if (!BASE64_STANDARD.test(compact) || compact.length % 4 === 1) {
     return {
       ok: false,
-      error: "Base64 格式不合法：只支持标准 Base64（A–Z、a–z、0–9、+、/、= 和空白）",
+      error: t(
+        "Base64 格式不合法：只支持标准 Base64（A–Z、a–z、0–9、+、/、= 和空白）",
+      ),
     };
   }
   const padded = compact.padEnd(compact.length + ((4 - (compact.length % 4)) % 4), "=");
   const bytes = base64ToBytes(padded);
   if (bytes === null) {
-    return { ok: false, error: "Base64 解码失败，请检查内容是否完整" };
+    return { ok: false, error: t("Base64 解码失败，请检查内容是否完整") };
   }
   return { ok: true, bytes };
 }
@@ -127,14 +135,20 @@ export function formatPublishPayload(
   if (format === "text") {
     const text = decodeUtf8(bytes);
     if (text === null) {
-      return { ok: false, error: "当前字节不是合法 UTF-8 文本，无法切换为文本格式" };
+      return {
+        ok: false,
+        error: t("当前字节不是合法 UTF-8 文本，无法切换为文本格式"),
+      };
     }
     return { ok: true, text };
   }
   if (bytes.length > MAX_FORMAT_SWITCH_BYTES) {
     return {
       ok: false,
-      error: `内容较大（${bytes.length} 字节），已保持当前格式；如需更换格式，请直接粘贴目标格式的文本`,
+      error: t(
+        "内容较大（{bytes} 字节），已保持当前格式；如需更换格式，请直接粘贴目标格式的文本",
+        { bytes: bytes.length },
+      ),
     };
   }
   return {
@@ -153,33 +167,38 @@ export type FormattedJsonPayload =
  */
 export function prettyPrintJsonPayload(text: string): FormattedJsonPayload {
   if (text.trim() === "") {
-    return { ok: false, error: "Payload 为空，无法格式化 JSON" };
+    return { ok: false, error: t("Payload 为空，无法格式化 JSON") };
   }
   if (text.length > MAX_FORMAT_SWITCH_BYTES) {
-    return { ok: false, error: `内容较大（${text.length} 字符），暂不格式化为 JSON` };
+    return {
+      ok: false,
+      error: t("内容较大（{chars} 字符），暂不格式化为 JSON", { chars: text.length }),
+    };
   }
   try {
     const value: unknown = JSON.parse(text);
     const formatted = JSON.stringify(value, null, 2);
     if (typeof formatted !== "string") {
-      return { ok: false, error: "该内容无法格式化为 JSON" };
+      return { ok: false, error: t("该内容无法格式化为 JSON") };
     }
     return { ok: true, text: formatted };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: `JSON 解析失败：${detail}` };
+    return { ok: false, error: t("JSON 解析失败：{detail}", { detail }) };
   }
 }
 
 export function validatePublishTopic(topic: string): string | null {
-  if (topic.length === 0) return "Topic 不能为空";
+  if (topic.length === 0) return t("Topic 不能为空");
   if (topic.includes("+") || topic.includes("#")) {
-    return "发布 Topic 不能包含通配符「+」或「#」";
+    return t("发布 Topic 不能包含通配符「+」或「#」");
   }
-  if (topic.includes("\0")) return "Topic 不能包含空字符（U+0000）";
+  if (topic.includes("\0")) return t("Topic 不能包含空字符（U+0000）");
   const byteLength = ENCODER.encode(topic).length;
   if (byteLength > 65_535) {
-    return `Topic 过长：UTF-8 编码后为 ${byteLength} 字节，超过 65535 字节上限`;
+    return t("Topic 过长：UTF-8 编码后为 {bytes} 字节，超过 65535 字节上限", {
+      bytes: byteLength,
+    });
   }
   return null;
 }
@@ -190,7 +209,9 @@ export function checkPublishDraft(draft: PublishDraft): CheckedPublishDraft {
   if (topicError) return { ok: false, error: topicError };
 
   const parsed = parsePublishPayload(draft.payloadFormat, draft.payload);
-  if (!parsed.ok) return { ok: false, error: `Payload：${parsed.error}` };
+  if (!parsed.ok) {
+    return { ok: false, error: t("Payload：{error}", { error: parsed.error }) };
+  }
 
   if (
     ENCODER.encode(draft.topic).length +
@@ -200,7 +221,7 @@ export function checkPublishDraft(draft: PublishDraft): CheckedPublishDraft {
   ) {
     return {
       ok: false,
-      error: "payload 过大：Topic 与 payload 合计超过 32 MiB 报文上限",
+      error: t("payload 过大：Topic 与 payload 合计超过 32 MiB 报文上限"),
     };
   }
   return { ok: true, bytes: parsed.bytes };

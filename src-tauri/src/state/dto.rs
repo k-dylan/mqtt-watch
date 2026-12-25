@@ -9,6 +9,7 @@ use base64::Engine;
 
 use crate::buffer::{ProcessingCache, StoredMessage};
 use crate::categories;
+use crate::i18n;
 use crate::models::{Category, MessageDto, ProcessingStatus, ProcessorStep};
 use crate::processors::{self, ProcessingOutcome};
 use crate::storage::ExportRow;
@@ -20,7 +21,9 @@ fn outcome_for(stored: &mut StoredMessage, chain: &[ProcessorStep]) -> Processin
     if chain.is_empty() {
         return ProcessingOutcome::Original;
     }
-    let signature = processors::chain_signature(chain);
+    // The cached error text is localized, so a language switch must miss the
+    // cache and re-run the chain in the new language.
+    let signature = processors::chain_signature(chain) ^ i18n::cache_salt();
     if let Some(cache) = &stored.processing_cache {
         if cache.signature == signature {
             return cache.outcome.clone();

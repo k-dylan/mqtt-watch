@@ -32,6 +32,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
+use crate::i18n::tr;
 use crate::models::{
     ConnectionConfig, IncomingMessage, MqttVersion, Subscription, MAX_PACKET_SIZE,
 };
@@ -264,7 +265,10 @@ fn build_transport(tls: bool) -> Result<Transport, String> {
     // panicking worker.
     match std::panic::catch_unwind(Transport::tls_with_default_config) {
         Ok(transport) => Ok(transport),
-        Err(_) => Err("TLS 初始化失败：无法加载系统根证书".to_string()),
+        Err(_) => Err(tr(
+            "TLS 初始化失败：无法加载系统根证书",
+            "TLS initialization failed: cannot load the system root certificates",
+        )),
     }
 }
 
@@ -392,16 +396,18 @@ fn map_v4_event(event: V4Event) -> Option<NetEvent> {
                 .into_iter()
                 .map(|code| match code {
                     V4SubscribeReasonCode::Success(_) => SubAckCode::Success,
-                    V4SubscribeReasonCode::Failure => {
-                        SubAckCode::Failure("Broker 拒绝订阅（返回码 0x80）".to_string())
-                    }
+                    V4SubscribeReasonCode::Failure => SubAckCode::Failure(tr(
+                        "Broker 拒绝订阅（返回码 0x80）",
+                        "Broker rejected the subscription (return code 0x80)",
+                    )),
                 })
                 .collect(),
             reason: None,
         }),
-        V4Event::Incoming(V4Packet::Disconnect) => Some(NetEvent::BrokerDisconnect(
-            "Broker 主动断开了连接".to_string(),
-        )),
+        V4Event::Incoming(V4Packet::Disconnect) => Some(NetEvent::BrokerDisconnect(tr(
+            "Broker 主动断开了连接",
+            "Broker closed the connection",
+        ))),
         V4Event::Outgoing(Outgoing::Subscribe(pkid)) => Some(NetEvent::SubscribeSent { pkid }),
         _ => None,
     }
@@ -438,13 +444,25 @@ fn map_v5_event(event: V5Event) -> Option<NetEvent> {
                 .as_ref()
                 .and_then(|properties| properties.reason_string.clone());
             let message = match detail {
-                Some(text) if !text.is_empty() => format!(
-                    "Broker 主动断开连接（原因码：{:?}；说明：{text}）",
-                    disconnect.reason_code
+                Some(text) if !text.is_empty() => tr(
+                    format!(
+                        "Broker 主动断开连接（原因码：{:?}；说明：{text}）",
+                        disconnect.reason_code
+                    ),
+                    format!(
+                        "Broker closed the connection (reason code: {:?}; reason: {text})",
+                        disconnect.reason_code
+                    ),
                 ),
-                _ => format!(
-                    "Broker 主动断开连接（原因码：{:?}）",
-                    disconnect.reason_code
+                _ => tr(
+                    format!(
+                        "Broker 主动断开连接（原因码：{:?}）",
+                        disconnect.reason_code
+                    ),
+                    format!(
+                        "Broker closed the connection (reason code: {:?})",
+                        disconnect.reason_code
+                    ),
                 ),
             };
             Some(NetEvent::BrokerDisconnect(message))
@@ -458,62 +476,96 @@ fn map_v5_suback_code(code: V5SubscribeReasonCode) -> SubAckCode {
     use V5SubscribeReasonCode::*;
     match code {
         Success(_) => SubAckCode::Success,
-        Failure | Unspecified => SubAckCode::Failure("Broker 拒绝订阅：未指定原因".to_string()),
-        ImplementationSpecific => SubAckCode::Failure("Broker 拒绝订阅：实现相关原因".to_string()),
-        NotAuthorized => SubAckCode::Failure("Broker 拒绝订阅：未授权".to_string()),
-        TopicFilterInvalid => SubAckCode::Failure("Broker 拒绝订阅：topic filter 无效".to_string()),
-        PkidInUse => SubAckCode::Failure("Broker 拒绝订阅：报文标识符已被占用".to_string()),
-        QuotaExceeded => SubAckCode::Failure("Broker 拒绝订阅：超出配额".to_string()),
-        SharedSubscriptionsNotSupported => SubAckCode::Failure("Broker 不支持共享订阅".to_string()),
-        SubscriptionIdNotSupported => SubAckCode::Failure("Broker 不支持订阅标识符".to_string()),
-        WildcardSubscriptionsNotSupported => {
-            SubAckCode::Failure("Broker 不支持通配符订阅".to_string())
-        }
+        Failure | Unspecified => SubAckCode::Failure(tr(
+            "Broker 拒绝订阅：未指定原因",
+            "Broker rejected the subscription: unspecified reason",
+        )),
+        ImplementationSpecific => SubAckCode::Failure(tr(
+            "Broker 拒绝订阅：实现相关原因",
+            "Broker rejected the subscription: implementation-specific reason",
+        )),
+        NotAuthorized => SubAckCode::Failure(tr(
+            "Broker 拒绝订阅：未授权",
+            "Broker rejected the subscription: not authorized",
+        )),
+        TopicFilterInvalid => SubAckCode::Failure(tr(
+            "Broker 拒绝订阅：topic filter 无效",
+            "Broker rejected the subscription: invalid topic filter",
+        )),
+        PkidInUse => SubAckCode::Failure(tr(
+            "Broker 拒绝订阅：报文标识符已被占用",
+            "Broker rejected the subscription: packet identifier already in use",
+        )),
+        QuotaExceeded => SubAckCode::Failure(tr(
+            "Broker 拒绝订阅：超出配额",
+            "Broker rejected the subscription: quota exceeded",
+        )),
+        SharedSubscriptionsNotSupported => SubAckCode::Failure(tr(
+            "Broker 不支持共享订阅",
+            "Broker does not support shared subscriptions",
+        )),
+        SubscriptionIdNotSupported => SubAckCode::Failure(tr(
+            "Broker 不支持订阅标识符",
+            "Broker does not support subscription identifiers",
+        )),
+        WildcardSubscriptionsNotSupported => SubAckCode::Failure(tr(
+            "Broker 不支持通配符订阅",
+            "Broker does not support wildcard subscriptions",
+        )),
     }
 }
 
 fn io_error_text(error: &std::io::Error) -> String {
     use std::io::ErrorKind;
     let hint = match error.kind() {
-        ErrorKind::ConnectionRefused => "连接被拒绝（请检查 host 与端口，以及 broker 是否已启动）",
-        ErrorKind::TimedOut => "连接超时",
+        ErrorKind::ConnectionRefused => tr(
+            "连接被拒绝（请检查 host 与端口，以及 broker 是否已启动）",
+            "Connection refused (check the host and port, and whether the broker is running)",
+        ),
+        ErrorKind::TimedOut => tr("连接超时", "Connection timed out"),
         ErrorKind::ConnectionReset
         | ErrorKind::ConnectionAborted
         | ErrorKind::UnexpectedEof
-        | ErrorKind::BrokenPipe => "连接被对端关闭",
-        _ => "网络 I/O 错误",
+        | ErrorKind::BrokenPipe => tr("连接被对端关闭", "Connection closed by peer"),
+        _ => tr("网络 I/O 错误", "Network I/O error"),
     };
-    format!("{hint}：{error}")
+    tr(format!("{hint}：{error}"), format!("{hint}: {error}"))
 }
 
 fn v4_return_code_text(code: &V4ConnectReturnCode) -> String {
     match code {
-        V4ConnectReturnCode::Success => "成功".to_string(),
-        V4ConnectReturnCode::RefusedProtocolVersion => "broker 不接受该 MQTT 协议版本".to_string(),
-        V4ConnectReturnCode::BadClientId => "Client ID 被拒绝".to_string(),
-        V4ConnectReturnCode::ServiceUnavailable => "服务不可用".to_string(),
-        V4ConnectReturnCode::BadUserNamePassword => "用户名或密码错误".to_string(),
-        V4ConnectReturnCode::NotAuthorized => "未授权".to_string(),
+        V4ConnectReturnCode::Success => tr("成功", "Success"),
+        V4ConnectReturnCode::RefusedProtocolVersion => tr(
+            "broker 不接受该 MQTT 协议版本",
+            "Broker does not accept this MQTT protocol version",
+        ),
+        V4ConnectReturnCode::BadClientId => tr("Client ID 被拒绝", "Client ID rejected"),
+        V4ConnectReturnCode::ServiceUnavailable => tr("服务不可用", "Service unavailable"),
+        V4ConnectReturnCode::BadUserNamePassword => {
+            tr("用户名或密码错误", "Bad username or password")
+        }
+        V4ConnectReturnCode::NotAuthorized => tr("未授权", "Not authorized"),
     }
 }
 
 fn v5_return_code_text(code: &V5ConnectReturnCode) -> String {
     use V5ConnectReturnCode::*;
     match code {
-        Success => "成功".to_string(),
-        RefusedProtocolVersion | UnsupportedProtocolVersion => {
-            "broker 不接受该 MQTT 协议版本".to_string()
-        }
-        BadClientId | ClientIdentifierNotValid => "Client ID 被拒绝".to_string(),
-        ServiceUnavailable | ServerUnavailable => "服务不可用".to_string(),
-        BadUserNamePassword => "用户名或密码错误".to_string(),
-        NotAuthorized => "未授权".to_string(),
-        Banned => "客户端被禁止连接".to_string(),
-        ServerBusy => "服务端繁忙".to_string(),
-        QuotaExceeded => "超出配额".to_string(),
-        PacketTooLarge => "报文过大".to_string(),
-        MalformedPacket => "报文格式错误".to_string(),
-        ProtocolError => "协议错误".to_string(),
+        Success => tr("成功", "Success"),
+        RefusedProtocolVersion | UnsupportedProtocolVersion => tr(
+            "broker 不接受该 MQTT 协议版本",
+            "Broker does not accept this MQTT protocol version",
+        ),
+        BadClientId | ClientIdentifierNotValid => tr("Client ID 被拒绝", "Client ID rejected"),
+        ServiceUnavailable | ServerUnavailable => tr("服务不可用", "Service unavailable"),
+        BadUserNamePassword => tr("用户名或密码错误", "Bad username or password"),
+        NotAuthorized => tr("未授权", "Not authorized"),
+        Banned => tr("客户端被禁止连接", "Client is banned"),
+        ServerBusy => tr("服务端繁忙", "Server busy"),
+        QuotaExceeded => tr("超出配额", "Quota exceeded"),
+        PacketTooLarge => tr("报文过大", "Packet too large"),
+        MalformedPacket => tr("报文格式错误", "Malformed packet"),
+        ProtocolError => tr("协议错误", "Protocol error"),
         other => format!("{other:?}"),
     }
 }
@@ -521,37 +573,71 @@ fn v5_return_code_text(code: &V5ConnectReturnCode) -> String {
 #[allow(unreachable_patterns)]
 fn format_v4_connection_error(error: &V4ConnectionError) -> String {
     match error {
-        V4ConnectionError::ConnectionRefused(code) => {
-            format!("Broker 拒绝连接：{}", v4_return_code_text(code))
-        }
-        V4ConnectionError::NetworkTimeout => "连接超时：10 秒内未建立连接".to_string(),
-        V4ConnectionError::FlushTimeout => "发送数据超时".to_string(),
+        V4ConnectionError::ConnectionRefused(code) => tr(
+            format!("Broker 拒绝连接：{}", v4_return_code_text(code)),
+            format!(
+                "Broker refused the connection: {}",
+                v4_return_code_text(code)
+            ),
+        ),
+        V4ConnectionError::NetworkTimeout => tr(
+            "连接超时：10 秒内未建立连接",
+            "Connection timed out: not established within 10 seconds",
+        ),
+        V4ConnectionError::FlushTimeout => tr("发送数据超时", "Timed out sending data"),
         V4ConnectionError::Io(io) => io_error_text(io),
-        V4ConnectionError::Tls(tls) => format!("TLS 握手失败：{tls}"),
-        V4ConnectionError::MqttState(state) => format!("MQTT 状态错误：{state}"),
-        V4ConnectionError::NotConnAck(_) => {
-            "Broker 返回了非预期的首个报文（应为 CONNACK）".to_string()
-        }
-        V4ConnectionError::RequestsDone => "连接已关闭".to_string(),
-        other => format!("连接失败：{other}"),
+        V4ConnectionError::Tls(tls) => tr(
+            format!("TLS 握手失败：{tls}"),
+            format!("TLS handshake failed: {tls}"),
+        ),
+        V4ConnectionError::MqttState(state) => tr(
+            format!("MQTT 状态错误：{state}"),
+            format!("MQTT state error: {state}"),
+        ),
+        V4ConnectionError::NotConnAck(_) => tr(
+            "Broker 返回了非预期的首个报文（应为 CONNACK）",
+            "Broker returned an unexpected first packet (expected CONNACK)",
+        ),
+        V4ConnectionError::RequestsDone => tr("连接已关闭", "Connection closed"),
+        other => tr(
+            format!("连接失败：{other}"),
+            format!("Connection failed: {other}"),
+        ),
     }
 }
 
 #[allow(unreachable_patterns)]
 fn format_v5_connection_error(error: &V5ConnectionError) -> String {
     match error {
-        V5ConnectionError::ConnectionRefused(code) => {
-            format!("Broker 拒绝连接：{}", v5_return_code_text(code))
-        }
-        V5ConnectionError::Timeout(_) => "连接超时：10 秒内未建立连接".to_string(),
+        V5ConnectionError::ConnectionRefused(code) => tr(
+            format!("Broker 拒绝连接：{}", v5_return_code_text(code)),
+            format!(
+                "Broker refused the connection: {}",
+                v5_return_code_text(code)
+            ),
+        ),
+        V5ConnectionError::Timeout(_) => tr(
+            "连接超时：10 秒内未建立连接",
+            "Connection timed out: not established within 10 seconds",
+        ),
         V5ConnectionError::Io(io) => io_error_text(io),
-        V5ConnectionError::Tls(tls) => format!("TLS 握手失败：{tls}"),
-        V5ConnectionError::MqttState(state) => format!("MQTT 状态错误：{state}"),
-        V5ConnectionError::NotConnAck(_) => {
-            "Broker 返回了非预期的首个报文（应为 CONNACK）".to_string()
-        }
-        V5ConnectionError::RequestsDone => "连接已关闭".to_string(),
-        other => format!("连接失败：{other}"),
+        V5ConnectionError::Tls(tls) => tr(
+            format!("TLS 握手失败：{tls}"),
+            format!("TLS handshake failed: {tls}"),
+        ),
+        V5ConnectionError::MqttState(state) => tr(
+            format!("MQTT 状态错误：{state}"),
+            format!("MQTT state error: {state}"),
+        ),
+        V5ConnectionError::NotConnAck(_) => tr(
+            "Broker 返回了非预期的首个报文（应为 CONNACK）",
+            "Broker returned an unexpected first packet (expected CONNACK)",
+        ),
+        V5ConnectionError::RequestsDone => tr("连接已关闭", "Connection closed"),
+        other => tr(
+            format!("连接失败：{other}"),
+            format!("Connection failed: {other}"),
+        ),
     }
 }
 
@@ -657,9 +743,10 @@ async fn wait_backoff(
                 // A reconnect is already pending. Never hold the packet for
                 // later delivery: tell the caller immediately it was not sent.
                 Some(command) => {
-                    let _ = command.reply.send(Err(
-                        "连接正在重连中，报文未发送。请等待连接恢复后再试。".to_string()
-                    ));
+                    let _ = command.reply.send(Err(tr(
+                        "连接正在重连中，报文未发送。请等待连接恢复后再试。",
+                        "The connection is reconnecting; the message was not sent. Wait for the connection to recover and try again.",
+                    )));
                 }
                 None => return false,
             },
@@ -804,9 +891,10 @@ async fn run_session(
             command = publish_rx.recv() => match command {
                 Some(PublishCommand { topic, payload, qos, retain, reply }) => {
                     if !connected {
-                        let _ = reply.send(Err(
-                            "连接尚未就绪，报文未发送。请等待连接完成后重试。".to_string()
-                        ));
+                        let _ = reply.send(Err(tr(
+                            "连接尚未就绪，报文未发送。请等待连接完成后重试。",
+                            "The connection is not ready; the message was not sent. Wait for it to connect and try again.",
+                        )));
                     } else {
                         let result = match tokio::time::timeout(
                             Duration::from_secs(5),
@@ -815,11 +903,14 @@ async fn run_session(
                         .await
                         {
                             Ok(Ok(())) => Ok(()),
-                            Ok(Err(error)) => Err(format!("发送报文失败：{error}")),
-                            Err(_) => Err(
-                                "等待连接发送队列超时，报文可能未发出。请确认连接状态后重试。"
-                                    .to_string(),
-                            ),
+                            Ok(Err(error)) => Err(tr(
+                                format!("发送报文失败：{error}"),
+                                format!("Failed to send the message: {error}"),
+                            )),
+                            Err(_) => Err(tr(
+                                "等待连接发送队列超时，报文可能未发出。请确认连接状态后重试。",
+                                "Timed out waiting for the connection's send queue; the message may not have been sent. Check the connection state and try again.",
+                            )),
                         };
                         let _ = reply.send(result);
                     }
@@ -883,7 +974,10 @@ async fn run_session(
                 }
                 Some(Err(error)) => return SessionEnd::Failed(error),
                 None => {
-                    return SessionEnd::Failed("网络事件任务意外结束".to_string());
+                    return SessionEnd::Failed(tr(
+                        "网络事件任务意外结束",
+                        "Network event task ended unexpectedly",
+                    ));
                 }
             },
         }
@@ -911,7 +1005,10 @@ async fn request_subscribe(
                 connection_id,
                 generation,
                 filter,
-                &format!("发送订阅请求失败：{error}"),
+                &tr(
+                    format!("发送订阅请求失败：{error}"),
+                    format!("Failed to send the subscribe request: {error}"),
+                ),
             );
             false
         }
@@ -938,7 +1035,10 @@ async fn apply_subscription_diff(
                     connection_id,
                     generation,
                     &filter,
-                    &format!("发送取消订阅请求失败：{error}"),
+                    &tr(
+                        format!("发送取消订阅请求失败：{error}"),
+                        format!("Failed to send the unsubscribe request: {error}"),
+                    ),
                 );
                 tracker.on_unsubscribe_enqueued(&filter);
             }
@@ -980,7 +1080,10 @@ fn handle_suback(
             let mut full = message.clone();
             if let Some(reason) = reason {
                 if !reason.is_empty() {
-                    full = format!("{full}（Broker 说明：{reason}）");
+                    full = tr(
+                        format!("{full}（Broker 说明：{reason}）"),
+                        format!("{full} (broker reason: {reason})"),
+                    );
                 }
             }
             state.emit_subscription_error(connection_id, generation, &filter, &full);
@@ -992,7 +1095,10 @@ fn handle_suback(
                 connection_id,
                 generation,
                 &filter,
-                "Broker 的 SUBACK 返回码数量少于订阅数，无法确认该订阅结果",
+                &tr(
+                    "Broker 的 SUBACK 返回码数量少于订阅数，无法确认该订阅结果",
+                    "The broker's SUBACK returned fewer return codes than subscriptions; the subscription result cannot be confirmed",
+                ),
             );
             tracker.reject(&filter, requested_qos);
         }

@@ -44,6 +44,7 @@ import {
 import { useApp } from "@/lib/store";
 import type { PublishPayloadFormat } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useT, type MessageKey } from "@/lib/i18n";
 import { JsonCode } from "./JsonCode";
 import { SendPanelResizer } from "./SendPanelResizer";
 
@@ -51,20 +52,24 @@ const NO_CONNECTION = "__no_connected_service__";
 /** Same ceiling as JsonCode: larger text stays plain and responsive. */
 const JSON_HIGHLIGHT_MAX_CHARS = 300_000;
 
-const FORMAT_OPTIONS: { value: PublishPayloadFormat; label: string; placeholder: string }[] = [
-  { value: "text", label: "文本", placeholder: '例如：{"cmd":"ping"}' },
-  { value: "hex", label: "HEX", placeholder: "例如：48 65 6C 6C 6F" },
-  { value: "base64", label: "Base64", placeholder: "例如：aGVsbG8=" },
+const FORMAT_OPTIONS: {
+  value: PublishPayloadFormat;
+  labelKey: MessageKey;
+  placeholderKey: MessageKey;
+}[] = [
+  { value: "text", labelKey: "文本", placeholderKey: '例如：{"cmd":"ping"}' },
+  { value: "hex", labelKey: "HEX", placeholderKey: "例如：48 65 6C 6C 6F" },
+  { value: "base64", labelKey: "Base64", placeholderKey: "例如：aGVsbG8=" },
 ];
 
-const QOS_TEXT: Record<0 | 1 | 2, string> = {
+const QOS_TEXT: Record<0 | 1 | 2, MessageKey> = {
   0: "最多一次",
   1: "至少一次",
   2: "恰好一次",
 };
 const QOS_OPTIONS = ([0, 1, 2] as const).map((value) => ({
   value,
-  label: `${value} · ${QOS_TEXT[value]}`,
+  labelKey: QOS_TEXT[value],
 }));
 
 type StatusTone = "hint" | "success" | "error" | "sending";
@@ -81,6 +86,7 @@ function statusIcon(tone: StatusTone) {
  * 只有点击「发送」才会调用后端。断线/重连中不排队、不自动补发。
  */
 export function SendPanel() {
+  const t = useT();
   const open = useApp((s) => s.sendPanelOpen);
   const draft = useApp((s) => s.sendDraft);
   const connections = useApp((s) => s.connections);
@@ -182,20 +188,22 @@ export function SendPanel() {
     !parsedPayload.ok || (topicError === null && !checked.ok);
 
   const targetLabel = selectedConnection
-    ? `${selectedConnection.name || "未命名服务"}${selectedConnected ? "" : "（未连接）"}`
+    ? `${selectedConnection.name || t("未命名服务")}${selectedConnected ? "" : t("（未连接）")}`
     : connectedConnections.length > 0
-      ? "选择已连接的服务"
-      : "没有已连接的服务";
+      ? t("选择已连接的服务")
+      : t("没有已连接的服务");
 
   let status: { tone: StatusTone; text: string; title?: string };
   if (sending) {
-    status = { tone: "sending", text: "正在提交…，请等待连接回应" };
+    status = { tone: "sending", text: t("正在提交…，请等待连接回应") };
   } else if (!selectedConnection) {
-    status = { tone: "hint", text: "请选择已连接的服务" };
+    status = { tone: "hint", text: t("请选择已连接的服务") };
   } else if (!selectedConnected) {
     status = {
       tone: "error",
-      text: `服务「${selectedConnection.name}」当前未连接，报文未发送。请先连接后再试。`,
+      text: t("服务「{name}」当前未连接，报文未发送。请先连接后再试。", {
+        name: selectedConnection.name,
+      }),
     };
   } else if (result) {
     status = {
@@ -203,18 +211,21 @@ export function SendPanel() {
       text: `${result.message} · ${formatClock(result.at)}`,
       title:
         result.kind === "success"
-          ? "只表示已交给当前连接，不代表 Broker 已确认；断线不补发。"
+          ? t("只表示已交给当前连接，不代表 Broker 已确认；断线不补发。")
           : undefined,
     };
   } else if (topicError) {
     status = {
       tone: !draft.topic ? "hint" : "error",
-      text: !draft.topic ? "填写 Topic 后即可发送" : topicError,
+      text: !draft.topic ? t("填写 Topic 后即可发送") : topicError,
     };
   } else if (!checked.ok) {
     status = { tone: "error", text: checked.error };
   } else {
-    status = { tone: "hint", text: "点击「发送」后才会交给连接；不排队，断线不补发" };
+    status = {
+      tone: "hint",
+      text: t("点击「发送」后才会交给连接；不排队，断线不补发"),
+    };
   }
 
   const activeFormat =
@@ -233,7 +244,7 @@ export function SendPanel() {
   const formatJson = () => {
     const formatted = prettyPrintJsonPayload(draft.payload);
     if (!formatted.ok) {
-      toast.error("无法格式化 JSON", { description: formatted.error });
+      toast.error(t("无法格式化 JSON"), { description: formatted.error });
       return;
     }
     update({ payload: formatted.text });
@@ -251,7 +262,7 @@ export function SendPanel() {
     <section
       id="send-panel"
       ref={panelRef}
-      aria-label="发送报文"
+      aria-label={t("发送报文")}
       style={{ height: displayHeight }}
       className="relative flex shrink-0 flex-col bg-surface"
     >
@@ -265,16 +276,18 @@ export function SendPanel() {
 
       <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border bg-surface-2 px-3">
         <Send className="size-3.5 shrink-0 text-primary" />
-        <h2 className="shrink-0 text-11-5 font-medium text-foreground">发送报文</h2>
+        <h2 className="shrink-0 text-11-5 font-medium text-foreground">
+          {t("发送报文")}
+        </h2>
         <span className="hidden shrink-0 text-10 text-faint sm:inline">
-          手动发送 · 不排队 · 断线不补发
+          {t("手动发送 · 不排队 · 断线不补发")}
         </span>
         <div className="flex-1" />
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label="收起发送报文区"
-          title="收起发送报文区（已填写内容会保留）"
+          aria-label={t("收起发送报文区")}
+          title={t("收起发送报文区（已填写内容会保留）")}
           onClick={() => useApp.getState().setSendPanelOpen(false)}
           className="relative z-30"
         >
@@ -289,7 +302,7 @@ export function SendPanel() {
               id="publish-target-label"
               className="text-10 font-medium leading-none text-muted-foreground"
             >
-              目标服务
+              {t("目标服务")}
             </span>
             <Select
               value={selectedConnected ? draft.connectionId : NO_CONNECTION}
@@ -297,14 +310,14 @@ export function SendPanel() {
               disabled={sending || connectedConnections.length === 0}
             >
               <SelectTrigger
-                aria-label="发送目标服务"
+                aria-label={t("发送目标服务")}
                 aria-describedby="publish-status"
                 title={
                   selectedConnection
                     ? selectedConnected
-                      ? `发送到「${selectedConnection.name}」`
-                      : `「${selectedConnection.name}」当前未连接`
-                    : "选择已连接的服务"
+                      ? t("发送到「{name}」", { name: selectedConnection.name })
+                      : t("「{name}」当前未连接", { name: selectedConnection.name })
+                    : t("选择已连接的服务")
                 }
               >
                 {targetLabel}
@@ -312,7 +325,7 @@ export function SendPanel() {
               <SelectContent>
                 {connectedConnections.map((connection) => (
                   <SelectItem key={connection.id} value={connection.id}>
-                    {connection.name || "未命名服务"}
+                    {connection.name || t("未命名服务")}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -333,14 +346,14 @@ export function SendPanel() {
               disabled={sending}
               aria-invalid={topicError && draft.topic.length > 0 ? true : undefined}
               aria-describedby="publish-status"
-              placeholder="例如：factory/line-1/command"
+              placeholder={t("例如：factory/line-1/command")}
               spellCheck={false}
               autoComplete="off"
               className="h-8 font-mono text-11-5"
             />
           </div>
 
-          <div className="flex w-[124px] shrink-0 flex-col gap-1">
+          <div className="flex w-[150px] shrink-0 flex-col gap-1">
             <span
               id="publish-qos-label"
               className="text-10 font-medium leading-none text-muted-foreground"
@@ -355,12 +368,12 @@ export function SendPanel() {
               disabled={sending}
             >
               <SelectTrigger aria-label="QoS" aria-describedby="publish-status">
-                {draft.qos} · {QOS_TEXT[draft.qos]}
+                {draft.qos} · {t(QOS_TEXT[draft.qos])}
               </SelectTrigger>
               <SelectContent>
                 {QOS_OPTIONS.map((option) => (
                   <SelectItem key={option.value} value={String(option.value)}>
-                    {option.label}
+                    {option.value} · {t(option.labelKey)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -383,7 +396,7 @@ export function SendPanel() {
                 aria-describedby="publish-status"
               />
               <span className="text-10-5 text-muted-foreground">
-                {draft.retain ? "保留" : "不保留"}
+                {draft.retain ? t("保留") : t("不保留")}
               </span>
             </div>
           </div>
@@ -399,7 +412,7 @@ export function SendPanel() {
             </label>
             <div
               role="group"
-              aria-label="Payload 输入格式"
+              aria-label={t("Payload 输入格式")}
               className="inline-flex rounded-md border border-border bg-surface-2 p-px"
             >
               {FORMAT_OPTIONS.map((option) => (
@@ -416,16 +429,16 @@ export function SendPanel() {
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {option.label}
+                  {t(option.labelKey)}
                 </button>
               ))}
             </div>
             <span className="min-w-0 max-w-[180px] truncate text-10 text-faint">
               {draft.payloadFormat === "text"
-                ? "按 UTF-8 编码原样发送"
+                ? t("按 UTF-8 编码原样发送")
                 : draft.payloadFormat === "hex"
-                  ? "忽略空白，按字节解析"
-                  : "标准 Base64，可省略末尾填充"}
+                  ? t("忽略空白，按字节解析")
+                  : t("标准 Base64，可省略末尾填充")}
             </span>
             <Button
               variant="ghost"
@@ -433,14 +446,14 @@ export function SendPanel() {
               disabled={!canFormatJson}
               title={
                 draft.payloadFormat === "text"
-                  ? "把当前文本按 JSON 解析并缩进（会改变空白字符）"
-                  : "只有文本格式支持格式化 JSON"
+                  ? t("把当前文本按 JSON 解析并缩进（会改变空白字符）")
+                  : t("只有文本格式支持格式化 JSON")
               }
               onClick={formatJson}
               className="ml-auto h-[22px] gap-1 px-1.5 text-10 text-muted-foreground hover:text-foreground"
             >
               <Braces className="size-3" />
-              格式化 JSON
+              {t("格式化 JSON")}
             </Button>
           </div>
 
@@ -468,7 +481,7 @@ export function SendPanel() {
               disabled={sending}
               aria-invalid={payloadInvalid ? true : undefined}
               aria-describedby="publish-status"
-              placeholder={activeFormat.placeholder}
+              placeholder={t(activeFormat.placeholderKey)}
               spellCheck={false}
               autoComplete="off"
               className={cn(
@@ -500,16 +513,20 @@ export function SendPanel() {
           </div>
           <span
             className="shrink-0 text-10 leading-none text-faint tabular-nums"
-            title="将按当前格式解析为实际发送的字节数"
+            title={t("将按当前格式解析为实际发送的字节数")}
           >
             {parsedPayload.ok
-              ? `${formatNumber(parsedPayload.bytes.length)} 字节`
-              : "字节数 —"}
+              ? t("{count} 字节", { count: formatNumber(parsedPayload.bytes.length) })
+              : t("字节数 —")}
           </span>
           <Button
             className="h-8 min-w-[88px] shrink-0"
             disabled={!canSend}
-            title={canSend ? "发送到当前连接（不排队；掉线不补发）" : status.text}
+            title={
+              canSend
+                ? t("发送到当前连接（不排队；掉线不补发）")
+                : status.text
+            }
             onClick={() => void useApp.getState().sendPublishDraft()}
           >
             {sending ? (
@@ -517,7 +534,7 @@ export function SendPanel() {
             ) : (
               <Send className="size-3.5" />
             )}
-            {sending ? "发送中…" : "发送"}
+            {sending ? t("发送中…") : t("发送")}
           </Button>
         </div>
       </div>

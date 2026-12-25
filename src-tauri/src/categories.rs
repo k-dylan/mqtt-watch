@@ -5,15 +5,26 @@
 //! the parent level), and a filter starting with a wildcard does not match
 //! topic names starting with `$`.
 
+use crate::i18n::{current, tr, Locale};
 use crate::models::Category;
 
 /// A filter validation failure with a 1-based character position.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("第 {position} 个字符处：{message}")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilterError {
     pub position: usize,
     pub message: String,
 }
+
+impl std::fmt::Display for FilterError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match current() {
+            Locale::ZhCn => write!(f, "第 {} 个字符处：{}", self.position, self.message),
+            Locale::EnUs => write!(f, "At character {}: {}", self.position, self.message),
+        }
+    }
+}
+
+impl std::error::Error for FilterError {}
 
 impl FilterError {
     fn new(position: usize, message: impl Into<String>) -> Self {
@@ -27,14 +38,23 @@ impl FilterError {
 /// Validate an MQTT topic filter. Returns a positioned, human-readable error.
 pub fn validate_filter(filter: &str) -> Result<(), FilterError> {
     if filter.is_empty() {
-        return Err(FilterError::new(1, "filter 不能为空"));
+        return Err(FilterError::new(
+            1,
+            tr("filter 不能为空", "Filter cannot be empty"),
+        ));
     }
     if filter.len() > 65_535 {
         return Err(FilterError::new(
             filter.chars().count(),
-            format!(
-                "filter 过长：UTF-8 编码后为 {} 字节，超过 65535 字节上限",
-                filter.len()
+            tr(
+                format!(
+                    "filter 过长：UTF-8 编码后为 {} 字节，超过 65535 字节上限",
+                    filter.len()
+                ),
+                format!(
+                    "Filter is too long: {} bytes in UTF-8, over the 65,535-byte limit",
+                    filter.len()
+                ),
             ),
         ));
     }
@@ -46,7 +66,10 @@ pub fn validate_filter(filter: &str) -> Result<(), FilterError> {
             '\0' => {
                 return Err(FilterError::new(
                     position,
-                    "filter 不能包含空字符（U+0000）",
+                    tr(
+                        "filter 不能包含空字符（U+0000）",
+                        "Filter cannot contain a NUL character (U+0000)",
+                    ),
                 ));
             }
             '#' => {
@@ -55,7 +78,10 @@ pub fn validate_filter(filter: &str) -> Result<(), FilterError> {
                 if !(is_last && starts_level) {
                     return Err(FilterError::new(
                         position,
-                        "「#」只能作为最后一个层级单独出现（例如 sensors/#）",
+                        tr(
+                            "「#」只能作为最后一个层级单独出现（例如 sensors/#）",
+                            "“#” must be alone in the last level (e.g. sensors/#)",
+                        ),
                     ));
                 }
             }
@@ -65,7 +91,10 @@ pub fn validate_filter(filter: &str) -> Result<(), FilterError> {
                 if !(starts_level && ends_level) {
                     return Err(FilterError::new(
                         position,
-                        "「+」必须独占一个层级（例如 sensors/+/state）",
+                        tr(
+                            "「+」必须独占一个层级（例如 sensors/+/state）",
+                            "“+” must occupy a whole level (e.g. sensors/+/state)",
+                        ),
                     ));
                 }
             }
@@ -138,8 +167,9 @@ pub fn validate_color(color: &str) -> Result<(), String> {
     if valid {
         Ok(())
     } else {
-        Err(format!(
-            "颜色「{color}」不合法：必须是 #RRGGBB 格式（6 位十六进制，例如 #2563eb）"
+        Err(tr(
+            format!("颜色「{color}」不合法：必须是 #RRGGBB 格式（6 位十六进制，例如 #2563eb）"),
+            format!("Invalid color “{color}”: expected #RRGGBB (6 hex digits, e.g. #2563eb)"),
         ))
     }
 }

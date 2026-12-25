@@ -13,6 +13,7 @@ import { getMessageSummary } from "@/lib/payload";
 import { formatClock, formatDateTime, formatNumber } from "@/lib/format";
 import { withAlpha } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n";
 import type { Category, MessageDto } from "@/lib/types";
 import {
   COLUMN_WIDTH_KEYBOARD_STEP,
@@ -53,6 +54,7 @@ export function MessageTable({
   onReturnToLatest,
   hiddenColumns,
 }: MessageTableProps) {
+  const t = useT();
   const selectedMessageId = useApp((s) => s.selectedMessageId);
   const connections = useApp((s) => s.connections);
   const categories = useApp((s) => s.categories);
@@ -121,7 +123,7 @@ export function MessageTable({
   );
 
   const connectionNames = useMemo(
-    () => new Map(connections.map((c) => [c.id, c.name || "未命名服务"])),
+    () => new Map(connections.map((c) => [c.id, c.name || t("未命名服务")])),
     [connections],
   );
   const categoryMap = useMemo(
@@ -264,7 +266,7 @@ export function MessageTable({
       <div
         ref={gridRef}
         role="grid"
-        aria-label="报文列表"
+        aria-label={t("报文列表")}
         aria-rowcount={visible.length + 1}
         aria-colcount={visibleColumns.length}
         aria-activedescendant={activeDescendant}
@@ -298,7 +300,7 @@ export function MessageTable({
                     "justify-center",
                 )}
               >
-                {column.label}
+                {t(column.labelKey)}
                 {nextColumn && (
                   <ColumnResizeHandle
                     left={column}
@@ -318,7 +320,7 @@ export function MessageTable({
         <div
           ref={scrollRef}
           role="rowgroup"
-          aria-label="报文行"
+          aria-label={t("报文行")}
           onScroll={handleScroll}
           className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
         >
@@ -364,10 +366,10 @@ export function MessageTable({
           className="animate-fade-in absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary-border bg-surface px-2.5 py-1 text-11 font-medium text-primary shadow-[0_8px_24px_-8px_rgba(8,22,18,0.4)] outline-none transition-colors hover:bg-primary-soft focus-visible:ring-2 focus-visible:ring-ring/45"
         >
           <ArrowDown className="size-3.5" />
-          回到最新
+          {t("回到最新")}
           {unseenCount > 0 && (
             <span className="rounded-full bg-primary px-1.5 py-px text-10 font-semibold tabular-nums text-primary-foreground">
-              {formatNumber(unseenCount)} 条新报文
+              {t("{count} 条新报文", { count: formatNumber(unseenCount) })}
             </span>
           )}
         </button>
@@ -399,6 +401,7 @@ function ColumnResizeHandle({
   onResize,
   onReset,
 }: ColumnResizeHandleProps) {
+  const t = useT();
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -444,14 +447,22 @@ function ColumnResizeHandle({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label={`调整「${left.label}」与「${right.label}」列宽`}
+      aria-label={t("调整「{left}」与「{right}」列宽", {
+        left: t(left.labelKey),
+        right: t(right.labelKey),
+      })}
       aria-valuemin={Math.round(Math.min(leftMin, value ?? leftMin))}
       aria-valuemax={maxValue}
       aria-valuenow={value == null ? undefined : Math.round(value)}
-      aria-valuetext={value == null ? undefined : `${Math.round(value)} 像素`}
+      aria-valuetext={
+        value == null ? undefined : t("{width} 像素", { width: Math.round(value) })
+      }
       data-column-resizer={left.id}
       tabIndex={0}
-      title={`${left.label} / ${right.label} 列宽：拖动调整，双击恢复默认，方向键微调`}
+      title={t("{left} / {right} 列宽：拖动调整，双击恢复默认，方向键微调", {
+        left: t(left.labelKey),
+        right: t(right.labelKey),
+      })}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -548,15 +559,21 @@ function MessageRow({
   gridTemplateColumns: string;
   onSelect: (id: number) => void;
 }) {
+  const t = useT();
   const summary = getMessageSummary(message);
   const cats = message.categoryIds
     .map((id) => categoryMap.get(id))
     .filter((c): c is Category => Boolean(c));
   const hasError = message.processingStatus === "error";
   const categoryTitle =
-    cats.length > 0 ? `分类：${cats.map((c) => c.name).join("、")}` : "未分类";
+    cats.length > 0
+      ? t("分类：{names}", { names: cats.map((c) => c.name).join(", ") })
+      : t("未分类");
   const payloadTitle = hasError
-    ? `处理失败：${message.processingError ?? "未知错误"}\n${summary}`
+    ? t("处理失败：{error}\n{summary}", {
+        error: message.processingError ?? t("未知错误"),
+        summary,
+      })
     : summary;
 
   return (
@@ -607,12 +624,12 @@ function MessageRow({
         className="truncate font-mono text-11 font-medium text-foreground/90"
         title={message.topic}
       >
-        {message.topic || "(空 topic)"}
+        {message.topic || t("(空 topic)")}
       </div>
       {visibleColumns.has("category") && (
         <div role="gridcell" className="flex min-w-0 items-center gap-1 overflow-hidden" title={categoryTitle}>
           {cats.length === 0 ? (
-            <span className="truncate text-10 text-faint">未分类</span>
+            <span className="truncate text-10 text-faint">{t("未分类")}</span>
           ) : (
             <>
               <CatChip category={cats[0]} />
@@ -637,10 +654,14 @@ function MessageRow({
         <div
           role="gridcell"
           className="text-center text-10-5"
-          title={message.retain ? "retain = true（保留消息）" : "retain = false"}
+          title={
+            message.retain
+              ? t("retain = true（保留消息）")
+              : t("retain = false")
+          }
         >
           {message.retain ? (
-            <span className="font-semibold text-primary">是</span>
+            <span className="font-semibold text-primary">{t("是")}</span>
           ) : (
             <span className="text-faint">—</span>
           )}
@@ -649,7 +670,10 @@ function MessageRow({
       {visibleColumns.has("payload") && (
         <div role="gridcell" className="flex min-w-0 items-center gap-1.5" title={payloadTitle}>
           {hasError && (
-            <AlertTriangle className="size-3 shrink-0 text-destructive" aria-label="处理失败" />
+            <AlertTriangle
+              className="size-3 shrink-0 text-destructive"
+              aria-label={t("处理失败")}
+            />
           )}
           <span
             className={cn(

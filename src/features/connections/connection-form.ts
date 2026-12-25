@@ -7,6 +7,7 @@ import type {
 } from "@/lib/types";
 import { generateClientId, generateId } from "@/lib/utils";
 import { validateTopicFilter } from "@/lib/topic-filter";
+import { t } from "@/lib/i18n";
 
 export type SubscriptionRow = { key: string; filter: string; qos: 0 | 1 | 2 };
 
@@ -91,32 +92,32 @@ export function validateConnectionFields(
   locked: boolean,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (form.name.trim().length === 0) errors.name = "请输入服务名称";
+  if (form.name.trim().length === 0) errors.name = t("请输入服务名称");
   if (locked) return errors;
 
   const host = form.host.trim();
-  if (host.length === 0) errors.host = "请输入 broker 地址（host）";
-  else if (/\s/.test(host)) errors.host = "host 不能包含空白字符";
+  if (host.length === 0) errors.host = t("请输入 broker 地址（host）");
+  else if (/\s/.test(host)) errors.host = t("host 不能包含空白字符");
 
   const portRaw = form.port.trim();
   if (!/^\d+$/.test(portRaw)) {
-    errors.port = "端口需为 1–65535 的整数";
+    errors.port = t("端口需为 1–65535 的整数");
   } else {
     const port = Number(portRaw);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      errors.port = "端口需为 1–65535 的整数";
+      errors.port = t("端口需为 1–65535 的整数");
     }
   }
 
-  if (form.clientId.trim().length === 0) errors.clientId = "请输入 Client ID";
+  if (form.clientId.trim().length === 0) errors.clientId = t("请输入 Client ID");
 
   const keepAliveRaw = form.keepAliveSecs.trim();
   if (!/^\d+$/.test(keepAliveRaw)) {
-    errors.keepAlive = "Keep Alive 需为 0–65535 的整数";
+    errors.keepAlive = t("Keep Alive 需为 0–65535 的整数");
   } else {
     const value = Number(keepAliveRaw);
     if (!Number.isInteger(value) || value < 0 || value > 65535) {
-      errors.keepAlive = "Keep Alive 需为 0–65535 的整数";
+      errors.keepAlive = t("Keep Alive 需为 0–65535 的整数");
     }
   }
 
@@ -138,7 +139,7 @@ export function subscriptionRowErrors(
       continue;
     }
     if (seen.has(value)) {
-      errors[row.key] = `订阅 filter 重复：${value}`;
+      errors[row.key] = t("订阅 filter 重复：{filter}", { filter: value });
     } else {
       seen.add(value);
     }
@@ -232,38 +233,38 @@ export function describePasswordField(input: {
 
   if (locked) {
     return {
-      placeholder: hasPassword ? "已保存（已锁定）" : "未设置密码",
+      placeholder: hasPassword ? t("已保存（已锁定）") : t("未设置密码"),
       hint: hasPassword
-        ? "连接参数已锁定：已保存的密码保持不变，断开连接后才可修改。"
-        : "连接参数已锁定：断开连接后才可设置密码。",
+        ? t("连接参数已锁定：已保存的密码保持不变，断开连接后才可修改。")
+        : t("连接参数已锁定：断开连接后才可设置密码。"),
     };
   }
   if (hasPassword) {
     if (clearPassword) {
       return {
-        placeholder: "保存后将清除已保存密码",
-        hint: "保存后将清除已保存的密码；若同时填写新密码，则改为更新密码。",
+        placeholder: t("保存后将清除已保存密码"),
+        hint: t("保存后将清除已保存的密码；若同时填写新密码，则改为更新密码。"),
       };
     }
     if (password.length > 0) {
       return {
-        placeholder: "已保存 · 留空保持不变",
-        hint: "保存后将用新密码替换已保存的密码（保存到 macOS 钥匙串）。",
+        placeholder: t("已保存 · 留空保持不变"),
+        hint: t("保存后将用新密码替换已保存的密码（保存到 macOS 钥匙串）。"),
       };
     }
     return {
-      placeholder: "已保存 · 留空保持不变",
-      hint: "已在 macOS 钥匙串中保存密码；留空保持不变，填写则更新。",
+      placeholder: t("已保存 · 留空保持不变"),
+      hint: t("已在 macOS 钥匙串中保存密码；留空保持不变，填写则更新。"),
     };
   }
   if (password.length > 0) {
     return {
-      placeholder: "未设置密码",
-      hint: "密码将保存到 macOS 钥匙串，不会写入 state.json。",
+      placeholder: t("未设置密码"),
+      hint: t("密码将保存到 macOS 钥匙串，不会写入 state.json。"),
     };
   }
   return {
-    placeholder: "未设置密码",
-    hint: "未保存密码。密码保存在 macOS 钥匙串，不会写入 state.json。",
+    placeholder: t("未设置密码"),
+    hint: t("未保存密码。密码保存在 macOS 钥匙串，不会写入 state.json。"),
   };
 }

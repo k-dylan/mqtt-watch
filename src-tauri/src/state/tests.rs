@@ -1099,6 +1099,7 @@ async fn preferences_validate_bounds_trim_buffers_and_persist() {
     let prefs = Preferences {
         message_limit_per_connection: 1_000,
         theme: ThemePreference::Dark,
+        language: crate::models::LanguagePreference::System,
         ui_font: UiFontPreference::Kaiti,
         ui_font_size: 13.0,
         mono_font: MonoFontPreference::Menlo,

@@ -84,6 +84,7 @@ function resetStore(limit = 1000): void {
     preferences: {
       messageLimitPerConnection: limit,
       theme: "system",
+      language: "system",
       ...DEFAULT_TYPOGRAPHY,
     },
     messages: [],

@@ -2,6 +2,7 @@ import { DEFAULT_CATEGORY_COLOR } from "@/lib/category-colors";
 import { validateTopicFilter } from "@/lib/topic-filter";
 import { generateId } from "@/lib/utils";
 import type { Category } from "@/lib/types";
+import { t } from "@/lib/i18n";
 
 export type CategoryDraftFilter = { key: string; value: string };
 export type CategoryDraft = {
@@ -54,7 +55,7 @@ export function categoryRuleValues(draft: CategoryDraft): string[] {
  * - 仅当没有任何非空规则时给出唯一一条 `rules` 提示（「至少添加一条 topic 匹配规则」）。
  */
 export function validateCategoryDraft(draft: CategoryDraft): CategoryDraftValidation {
-  const name = draft.name.trim().length === 0 ? "请输入分类名称" : null;
+  const name = draft.name.trim().length === 0 ? t("请输入分类名称") : null;
   const ruleErrors: Record<string, string> = {};
   const seen = new Set<string>();
   let nonEmptyCount = 0;
@@ -70,13 +71,13 @@ export function validateCategoryDraft(draft: CategoryDraft): CategoryDraftValida
       continue;
     }
     if (seen.has(value)) {
-      ruleErrors[row.key] = `规则重复：${value}`;
+      ruleErrors[row.key] = t("规则重复：{value}", { value });
       continue;
     }
     seen.add(value);
   }
 
-  const rules = nonEmptyCount === 0 ? "至少添加一条 topic 匹配规则" : null;
+  const rules = nonEmptyCount === 0 ? t("至少添加一条 topic 匹配规则") : null;
   return {
     name,
     ruleErrors,
