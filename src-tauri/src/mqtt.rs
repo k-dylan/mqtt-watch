@@ -62,10 +62,31 @@ pub enum ControlMessage {
     Stop,
 }
 
+/// One publish request sent from `AppState` to the worker that owns the live
+/// connection. The command holds a one-shot reply so the Tauri command can
+/// report whether the session accepted the packet for sending.
+pub struct PublishCommand {
+    pub topic: String,
+    pub payload: Vec<u8>,
+    pub qos: u8,
+    pub retain: bool,
+    pub reply: oneshot::Sender<Result<(), String>>,
+}
+
+/// Inbound channels owned by one worker: lifecycle controls plus publish
+/// requests. Bundled so `run_worker` stays within the argument-count lint.
+pub struct WorkerChannels {
+    pub control_rx: UnboundedReceiver<ControlMessage>,
+    pub publish_rx: UnboundedReceiver<PublishCommand>,
+}
+
 /// Registered handle of one running worker.
 pub struct WorkerHandle {
     pub generation: u64,
     pub control_tx: UnboundedSender<ControlMessage>,
+    /// Requests handled by the session loop while a client is available. Used
+    /// by `AppState::publish_message`; closing it means the worker is gone.
+    pub publish_tx: UnboundedSender<PublishCommand>,
     pub join: JoinHandle<()>,
 }
 
@@ -154,6 +175,28 @@ impl NetClient {
         match self {
             NetClient::V4(client) => client.disconnect().await.map_err(|error| error.to_string()),
             NetClient::V5(client) => client.disconnect().await.map_err(|error| error.to_string()),
+        }
+    }
+
+    /// Hand one PUBLISH packet to rumqttc's request queue. This does NOT wait
+    /// for a broker acknowledgement (QoS 0 has none; QoS 1/2 acknowledgements
+    /// are handled internally by the event loop).
+    async fn publish(
+        &self,
+        topic: String,
+        qos: u8,
+        retain: bool,
+        payload: Vec<u8>,
+    ) -> Result<(), String> {
+        match self {
+            NetClient::V4(client) => client
+                .publish(topic, qos_v4(qos), retain, payload)
+                .await
+                .map_err(|error| error.to_string()),
+            NetClient::V5(client) => client
+                .publish(topic, qos_v5(qos), retain, payload)
+                .await
+                .map_err(|error| error.to_string()),
         }
     }
 }
@@ -536,7 +579,10 @@ pub async fn run_worker(
     generation: u64,
     config: ConnectionConfig,
     password: Option<String>,
-    mut control_rx: UnboundedReceiver<ControlMessage>,
+    WorkerChannels {
+        mut control_rx,
+        mut publish_rx,
+    }: WorkerChannels,
     start_rx: oneshot::Receiver<()>,
 ) {
     // Wait until AppState has registered this worker's handle (avoids the
@@ -555,6 +601,7 @@ pub async fn run_worker(
                     generation,
                     &mut session,
                     &mut control_rx,
+                    &mut publish_rx,
                     &mut backoff_ms,
                 )
                 .await
@@ -578,7 +625,7 @@ pub async fn run_worker(
         if !state.set_reconnecting(&connection_id, generation, &error, Some(delay_ms)) {
             break 'worker;
         }
-        if !wait_backoff(&mut control_rx, delay_ms).await {
+        if !wait_backoff(&mut control_rx, &mut publish_rx, delay_ms).await {
             break 'worker;
         }
         // The retry attempt is starting: clear the countdown but keep the last
@@ -593,7 +640,11 @@ pub async fn run_worker(
 
 /// Wait out the reconnect backoff while still reacting to control messages.
 /// Returns false when the worker must stop.
-async fn wait_backoff(control_rx: &mut UnboundedReceiver<ControlMessage>, delay_ms: u64) -> bool {
+async fn wait_backoff(
+    control_rx: &mut UnboundedReceiver<ControlMessage>,
+    publish_rx: &mut UnboundedReceiver<PublishCommand>,
+    delay_ms: u64,
+) -> bool {
     let deadline = tokio::time::Instant::now() + Duration::from_millis(delay_ms);
     loop {
         tokio::select! {
@@ -601,7 +652,17 @@ async fn wait_backoff(control_rx: &mut UnboundedReceiver<ControlMessage>, delay_
             control = control_rx.recv() => match control {
                 Some(ControlMessage::Stop) | None => return false,
                 Some(ControlMessage::SubscriptionsChanged) => continue,
-            }
+            },
+            command = publish_rx.recv() => match command {
+                // A reconnect is already pending. Never hold the packet for
+                // later delivery: tell the caller immediately it was not sent.
+                Some(command) => {
+                    let _ = command.reply.send(Err(
+                        "连接正在重连中，报文未发送。请等待连接恢复后再试。".to_string()
+                    ));
+                }
+                None => return false,
+            },
         }
     }
 }
@@ -707,6 +768,7 @@ async fn run_session(
     generation: u64,
     session: &mut Session,
     control_rx: &mut UnboundedReceiver<ControlMessage>,
+    publish_rx: &mut UnboundedReceiver<PublishCommand>,
     backoff_ms: &mut u64,
 ) -> SessionEnd {
     let Session { client, events, .. } = session;
@@ -735,6 +797,34 @@ async fn run_session(
                     }
                 }
                 Some(ControlMessage::Stop) | None => {
+                    graceful_disconnect(client).await;
+                    return SessionEnd::Stopped;
+                }
+            },
+            command = publish_rx.recv() => match command {
+                Some(PublishCommand { topic, payload, qos, retain, reply }) => {
+                    if !connected {
+                        let _ = reply.send(Err(
+                            "连接尚未就绪，报文未发送。请等待连接完成后重试。".to_string()
+                        ));
+                    } else {
+                        let result = match tokio::time::timeout(
+                            Duration::from_secs(5),
+                            client.publish(topic, qos, retain, payload),
+                        )
+                        .await
+                        {
+                            Ok(Ok(())) => Ok(()),
+                            Ok(Err(error)) => Err(format!("发送报文失败：{error}")),
+                            Err(_) => Err(
+                                "等待连接发送队列超时，报文可能未发出。请确认连接状态后重试。"
+                                    .to_string(),
+                            ),
+                        };
+                        let _ = reply.send(result);
+                    }
+                }
+                None => {
                     graceful_disconnect(client).await;
                     return SessionEnd::Stopped;
                 }
@@ -1084,5 +1174,32 @@ mod tests {
         assert_eq!(code, SubAckCode::Success);
         let code = map_v5_suback_code(V5SubscribeReasonCode::WildcardSubscriptionsNotSupported);
         assert!(matches!(code, SubAckCode::Failure(message) if message.contains("通配符")));
+    }
+
+    #[tokio::test]
+    async fn publish_requests_during_reconnect_backoff_are_rejected_without_queueing() {
+        let (control_tx, mut control_rx) = tokio::sync::mpsc::unbounded_channel::<ControlMessage>();
+        let (publish_tx, mut publish_rx) = tokio::sync::mpsc::unbounded_channel::<PublishCommand>();
+        let (reply_tx, reply_rx) = oneshot::channel();
+        publish_tx
+            .send(PublishCommand {
+                topic: "a/b".to_string(),
+                payload: b"hello".to_vec(),
+                qos: 1,
+                retain: false,
+                reply: reply_tx,
+            })
+            .unwrap();
+
+        let backoff =
+            tokio::spawn(async move { wait_backoff(&mut control_rx, &mut publish_rx, 500).await });
+        let reply = tokio::time::timeout(Duration::from_millis(250), reply_rx)
+            .await
+            .expect("publish during backoff must be answered immediately")
+            .expect("worker must reply to the publish request");
+        let error = reply.unwrap_err();
+        assert!(error.contains("重连中"), "{error}");
+        backoff.await.unwrap();
+        drop((control_tx, publish_tx));
     }
 }

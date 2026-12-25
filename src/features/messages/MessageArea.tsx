@@ -9,6 +9,7 @@ import { MessageHeader } from "./MessageHeader";
 import { MessageStatusBar } from "./MessageStatusBar";
 import { MessageTable } from "./MessageTable";
 import { MessageToolbar } from "./MessageToolbar";
+import { SendPanel } from "./SendPanel";
 import { useFollowLatest } from "./useFollowLatest";
 import { useMessageColumns } from "./useMessageColumns";
 
@@ -78,7 +79,7 @@ export function MessageArea() {
       <MessagePausedBar />
 
       {/* 主体：虚拟表格 / 空状态 */}
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div data-message-list className="flex min-h-0 flex-1 flex-col">
         {showTable ? (
           <MessageTable
             visible={visible}
@@ -94,6 +95,8 @@ export function MessageArea() {
           <MessageEmptyArea scopedCount={scoped.length} />
         )}
       </div>
+
+      <SendPanel />
 
       <MessageStatusBar
         follow={follow}

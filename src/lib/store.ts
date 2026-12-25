@@ -12,6 +12,7 @@ import type {
   MessageBatchEvent,
   MessageDto,
   Preferences,
+  PublishPayloadFormat,
   SubscriptionErrorEvent,
   ThemePreference,
   TopicFilter,
@@ -28,6 +29,17 @@ import {
   type SnapshotMode,
   type SnapshotResult,
 } from "./message-sync";
+import {
+  EMPTY_PUBLISH_DRAFT,
+  buildPublishInput,
+  checkPublishDraft,
+  formatPublishPayload,
+  parsePublishPayload,
+  prettyPrintJsonPayload,
+  publishDraftFromMessage,
+  type PublishDraft,
+} from "./publish";
+import { loadSendPanelOpen, saveSendPanelOpen } from "./send-panel-prefs";
 
 // 既有测试 / 性能脚本从 store 引入裁剪函数；实现已移到 message-sync。
 export { trimMessagesByLimit } from "./message-sync";
@@ -51,6 +63,12 @@ export type ConfirmOptions = {
   cancelLabel?: string;
   destructive?: boolean;
   onConfirm: () => void | Promise<void>;
+};
+
+export type SendResult = {
+  kind: "success" | "error";
+  message: string;
+  at: number;
 };
 
 type AppState = {
@@ -85,6 +103,11 @@ type AppState = {
   sidebarCollapsed: boolean;
   dialog: DialogState;
   confirm: ConfirmOptions | null;
+
+  sendPanelOpen: boolean;
+  sendDraft: PublishDraft;
+  sendingPublish: boolean;
+  sendResult: SendResult | null;
 };
 
 type AppActions = {
@@ -108,6 +131,13 @@ type AppActions = {
   selectMessage: (id: number | null, openDetail?: boolean) => void;
   closeDetail: () => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
+
+  setSendPanelOpen: (open: boolean) => void;
+  toggleSendPanel: () => void;
+  updateSendDraft: (patch: Partial<PublishDraft>) => void;
+  setSendPayloadFormat: (format: PublishPayloadFormat) => void;
+  prefillSendDraftFromMessage: (message: MessageDto) => void;
+  sendPublishDraft: () => Promise<void>;
 
   openConnectionDialog: (connectionId: string | null) => void;
   openCategoriesDialog: (options?: { createNew?: boolean }) => void;
@@ -190,6 +220,12 @@ function applyStatusEvent(dto: ConnectionStatusDto): void {
         [dto.connectionId]: runtimeFromDto(dto),
       },
       subscriptionErrors,
+      // A send outcome belongs to the connection state it was produced in.
+      // Do not let an old "已交给…" message mask a later disconnect/reconnect.
+      sendResult:
+        state.sendResult && state.sendDraft.connectionId === dto.connectionId
+          ? null
+          : state.sendResult,
     };
   });
 }
@@ -260,6 +296,19 @@ const INITIAL_PREFERENCES: Preferences = {
   theme: "system",
 };
 
+/** 打开发送区时的默认目标：当前筛选服务优先，其次第一个已连接服务。 */
+function connectedSendFallback(
+  state: Pick<AppStore, "connections" | "runtimes" | "connectionFilter">,
+): string | null {
+  const filterId = state.connectionFilter;
+  if (filterId && state.runtimes[filterId]?.status === "connected") return filterId;
+  return (
+    state.connections.find(
+      (connection) => state.runtimes[connection.id]?.status === "connected",
+    )?.id ?? null
+  );
+}
+
 export const useApp = create<AppStore>()((set, get) => ({
   phase: "loading",
   bootError: null,
@@ -292,6 +341,11 @@ export const useApp = create<AppStore>()((set, get) => ({
   sidebarCollapsed: false,
   dialog: null,
   confirm: null,
+
+  sendPanelOpen: loadSendPanelOpen(),
+  sendDraft: EMPTY_PUBLISH_DRAFT,
+  sendingPublish: false,
+  sendResult: null,
 
   /* ------------------------------ 启动 ------------------------------ */
 
@@ -330,6 +384,7 @@ export const useApp = create<AppStore>()((set, get) => ({
           selectedMessageId: null,
           detailOpen: false,
         });
+        if (get().sendPanelOpen) get().setSendPanelOpen(true);
         await get().refreshMessages("initial");
       } catch (err) {
         pendingStatusOverrides = null;
@@ -492,6 +547,139 @@ export const useApp = create<AppStore>()((set, get) => ({
   closeDetail: () => set({ detailOpen: false }),
 
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
+
+  /* ---------------------------- 发送报文 ---------------------------- */
+
+  setSendPanelOpen: (open) => {
+    if (open) {
+      const state = get();
+      const filterId = state.connectionFilter;
+      const filterConnected =
+        filterId != null && state.runtimes[filterId]?.status === "connected";
+      const selectedConnected =
+        state.runtimes[state.sendDraft.connectionId]?.status === "connected";
+      // 当前筛选的是一个已连接服务时，它就是本次发送的默认目标；否则沿用
+      // 仍然有效的已选服务，最后才回退到第一个已连接服务。
+      const preferred = filterConnected
+        ? filterId
+        : selectedConnected
+          ? null
+          : connectedSendFallback(state);
+      if (preferred && preferred !== state.sendDraft.connectionId) {
+        set({
+          sendDraft: { ...state.sendDraft, connectionId: preferred },
+          sendResult: null,
+        });
+      }
+    }
+    set({ sendPanelOpen: open });
+    saveSendPanelOpen(open);
+  },
+
+  toggleSendPanel: () => {
+    get().setSendPanelOpen(!get().sendPanelOpen);
+  },
+
+  updateSendDraft: (patch) => {
+    if (get().sendingPublish) return;
+    set((state) => ({
+      sendDraft: { ...state.sendDraft, ...patch },
+      sendResult: null,
+    }));
+  },
+
+  setSendPayloadFormat: (format) => {
+    const state = get();
+    if (state.sendingPublish || state.sendDraft.payloadFormat === format) return;
+    const draft = state.sendDraft;
+    let payload = draft.payload;
+    const parsed = parsePublishPayload(draft.payloadFormat, draft.payload);
+    if (parsed.ok) {
+      const formatted = formatPublishPayload(format, parsed.bytes);
+      if (!formatted.ok) {
+        toast.error("无法切换 Payload 格式", { description: formatted.error });
+        return;
+      }
+      payload = formatted.text;
+      if (format === "text") {
+        const pretty = prettyPrintJsonPayload(payload);
+        if (pretty.ok) payload = pretty.text;
+      }
+    }
+    set({
+      sendDraft: { ...draft, payloadFormat: format, payload },
+      sendResult: null,
+    });
+  },
+
+  prefillSendDraftFromMessage: (message) => {
+    const next = publishDraftFromMessage(message);
+    if (next.payloadFormat === "text") {
+      const pretty = prettyPrintJsonPayload(next.payload);
+      if (pretty.ok) next.payload = pretty.text;
+    }
+    set({
+      sendDraft: next,
+      sendPanelOpen: true,
+      detailOpen: false,
+      sendResult: null,
+    });
+    saveSendPanelOpen(true);
+  },
+
+  sendPublishDraft: async () => {
+    const state = get();
+    if (state.sendingPublish) return;
+    const draft = state.sendDraft;
+    const connection = state.connections.find(
+      (candidate) => candidate.id === draft.connectionId,
+    );
+    if (!connection) {
+      set({
+        sendResult: { kind: "error", message: "请选择已连接的服务。", at: Date.now() },
+      });
+      return;
+    }
+    if (state.runtimes[connection.id]?.status !== "connected") {
+      set({
+        sendResult: {
+          kind: "error",
+          message: `服务「${connection.name}」当前未连接，报文未发送。请先连接后再试。`,
+          at: Date.now(),
+        },
+      });
+      return;
+    }
+    const checked = checkPublishDraft(draft);
+    if (!checked.ok) {
+      set({
+        sendResult: { kind: "error", message: checked.error, at: Date.now() },
+      });
+      return;
+    }
+
+    set({ sendingPublish: true, sendResult: null });
+    try {
+      await api.publishMessage(buildPublishInput(draft, checked.bytes));
+      if (get().sendDraft === draft) {
+        set({
+          sendResult: {
+            kind: "success",
+            message: `已交给「${connection.name}」连接发送`,
+            at: Date.now(),
+          },
+        });
+      }
+    } catch (err) {
+      if (get().sendDraft === draft) {
+        set({
+          sendResult: { kind: "error", message: errorMessage(err), at: Date.now() },
+        });
+      }
+    } finally {
+      set({ sendingPublish: false });
+    }
+  },
 
   /* ------------------------------ 弹窗 ------------------------------ */
 

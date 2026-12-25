@@ -5,6 +5,7 @@
  * 真正的数据源、分类匹配、处理链与导出始终由 Rust 后端负责。
  */
 import { base64ToBytes } from "./payload";
+import { MAX_PUBLISH_PACKET_BYTES, validatePublishTopic } from "./publish";
 import type {
   Bootstrap,
   Category,
@@ -17,6 +18,7 @@ import type {
   MessageDto,
   Preferences,
   ProcessorStep,
+  PublishInput,
 } from "./types";
 
 type EventHandler = (payload: unknown) => void;
@@ -858,6 +860,34 @@ export class MockBackend {
     return null;
   }
 
+  /** 演示发布：不做真实网络；有匹配订阅时把原字节回放进报文缓冲。 */
+  private async publishMessage(input: PublishInput): Promise<null> {
+    const conn = this.connections.find((candidate) => candidate.id === input.connectionId);
+    if (!conn) throw new Error(`连接不存在：${input.connectionId}`);
+    if (this.statuses.get(conn.id)?.status !== "connected") {
+      throw new Error(`服务「${conn.name}」当前未连接，报文未发送。请先连接后再试。`);
+    }
+    const topicError = validatePublishTopic(input.topic);
+    if (topicError) throw new Error(topicError);
+    if (!Number.isInteger(input.qos) || input.qos < 0 || input.qos > 2) {
+      throw new Error(`QoS 必须为 0、1 或 2（当前：${String(input.qos)}）`);
+    }
+    const raw = base64ToBytes(input.payloadBase64);
+    if (raw === null) throw new Error("payload 的 Base64 数据无法解码");
+    if (textBytes(input.topic).length + raw.length + 64 > MAX_PUBLISH_PACKET_BYTES) {
+      throw new Error("payload 过大：Topic 与 payload 合计超过 32 MiB 报文上限");
+    }
+
+    if (conn.subscriptions.some((sub) => mockFilterMatches(sub.filter, input.topic))) {
+      const dto = await this.ingest(conn.id, input.topic, raw, {
+        qos: input.qos,
+        receivedAt: Date.now(),
+      });
+      if (dto) this.emit("message-batch", { messages: [dto] });
+    }
+    return null;
+  }
+
   private setStatus(id: string, status: ConnectionStatus, error: string | null = null, retryInMs: number | null = null): void {
     const dto: ConnectionStatusDto = { connectionId: id, status, error, retryInMs };
     this.statuses.set(id, dto);
@@ -1069,6 +1099,8 @@ export class MockBackend {
         return this.deleteCategory(args.id as string);
       case "update_preferences":
         return this.updatePreferences(args.preferences as Preferences);
+      case "publish_message":
+        return this.publishMessage(args.input as PublishInput);
       case "get_messages":
         return this.getMessages((args.connectionId as string | null | undefined) ?? null);
       case "clear_messages":

@@ -108,6 +108,17 @@ export type ExportRequest = {
   filters: ExportFilters;
 };
 
+export type PublishPayloadFormat = "text" | "hex" | "base64";
+
+/** `publish_message` 的入参：payload 统一用标准 Base64 传输原始字节。 */
+export type PublishInput = {
+  connectionId: string;
+  topic: string;
+  payloadBase64: string;
+  qos: 0 | 1 | 2;
+  retain: boolean;
+};
+
 /* ---------- 事件负载 ---------- */
 
 export type MessageBatchEvent = { messages: MessageDto[] };

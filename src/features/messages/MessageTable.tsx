@@ -79,6 +79,7 @@ export function MessageTable({
   const gridRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const [gutter, setGutter] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
   const [measuredColumnWidths, setMeasuredColumnWidths] = useState<
     Partial<Record<MessageColumnId, number>>
   >({});
@@ -145,6 +146,7 @@ export function MessageTable({
     if (!el) return;
     const measure = () => {
       setGutter(Math.max(0, el.offsetWidth - el.clientWidth));
+      setViewportHeight(el.clientHeight);
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -162,7 +164,7 @@ export function MessageTable({
   useLayoutEffect(() => {
     if (!follow || visible.length === 0) return;
     virtualizer.scrollToIndex(visible.length - 1, { align: "end" });
-  }, [follow, visible.length, lastVisibleId, filterSignature, virtualizer]);
+  }, [follow, visible.length, lastVisibleId, filterSignature, viewportHeight, virtualizer]);
 
   // 选中变化时把该行滚进视野（不影响自动跟随：仅在选中项本身变化时触发）
   const lastSelectedRef = useRef<number | null>(null);

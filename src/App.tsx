@@ -25,7 +25,6 @@ const TOAST_STYLE = {
 
 export default function App() {
   const phase = useApp((s) => s.phase);
-  const detailOpen = useApp((s) => s.detailOpen);
   const theme = useResolvedTheme();
 
   useEffect(() => {
@@ -54,7 +53,7 @@ export default function App() {
 
           <Toaster
             theme={theme}
-            position={detailOpen ? "bottom-center" : "bottom-right"}
+            position="top-center"
             offset={16}
             gap={8}
             duration={3600}

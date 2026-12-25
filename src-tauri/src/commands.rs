@@ -14,6 +14,7 @@
 //! * `save_category({ input })` → `Category`
 //! * `delete_category({ id })` → `null`
 //! * `update_preferences({ preferences })` → `Preferences`
+//! * `publish_message({ input })` → `null`
 //! * `get_messages({ connectionId? })` → `MessageDto[]`
 //! * `clear_messages({ connectionId? })` → `null`
 //! * `export_messages({ request })` → `null`
@@ -28,7 +29,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::models::{
     Bootstrap, Category, CategoryInput, ConnectionInput, ConnectionRecord, ConnectionStatusDto,
-    ExportRequest, MessageDto, Preferences,
+    ExportRequest, MessageDto, Preferences, PublishInput,
 };
 use crate::state::{AppState, EventSink};
 
@@ -127,6 +128,14 @@ pub async fn update_preferences(
     preferences: Preferences,
 ) -> Result<Preferences, String> {
     state.update_preferences(preferences).await
+}
+
+#[tauri::command]
+pub async fn publish_message(
+    state: State<'_, AppState>,
+    input: PublishInput,
+) -> Result<(), String> {
+    state.publish_message(input).await
 }
 
 #[tauri::command]

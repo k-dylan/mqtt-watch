@@ -98,6 +98,24 @@ pub struct SubscriptionInput {
     pub qos: i64,
 }
 
+/// Input of `publish_message`. The payload travels as standard Base64 so
+/// arbitrary bytes survive JSON serialization unchanged; QoS is a lenient
+/// `i64` so malformed values get a readable Chinese validation error.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PublishInput {
+    #[serde(default)]
+    pub connection_id: String,
+    #[serde(default)]
+    pub topic: String,
+    #[serde(default)]
+    pub payload_base64: String,
+    #[serde(default)]
+    pub qos: i64,
+    #[serde(default)]
+    pub retain: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ProcessorKind {

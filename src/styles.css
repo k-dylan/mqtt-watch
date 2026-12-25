@@ -282,9 +282,16 @@
 body.is-resizing-panes,
 body.is-resizing-panes *,
 body.is-resizing-columns,
-body.is-resizing-columns * {
+body.is-resizing-columns *,
+body.is-resizing-send-panel,
+body.is-resizing-send-panel * {
   cursor: col-resize !important;
   user-select: none !important;
+}
+
+body.is-resizing-send-panel,
+body.is-resizing-send-panel * {
+  cursor: row-resize !important;
 }
 
 /* ------------------------------------------------------------------ */

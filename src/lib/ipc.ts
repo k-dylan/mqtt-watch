@@ -11,6 +11,7 @@ import type {
   MessageBatchEvent,
   MessageDto,
   Preferences,
+  PublishInput,
   SubscriptionErrorEvent,
 } from "./types";
 
@@ -101,6 +102,9 @@ export const api = {
 
   updatePreferences: (preferences: Preferences) =>
     invokeCommand<Preferences>("update_preferences", { preferences }),
+
+  publishMessage: (input: PublishInput) =>
+    invokeCommand<null>("publish_message", { input }),
 
   getMessages: (connectionId: string | null = null) =>
     invokeCommand<MessageDto[]>("get_messages", { connectionId }),

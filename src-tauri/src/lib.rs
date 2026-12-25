@@ -53,6 +53,7 @@ pub fn run() {
             commands::save_category,
             commands::delete_category,
             commands::update_preferences,
+            commands::publish_message,
             commands::get_messages,
             commands::clear_messages,
             commands::export_messages,

@@ -25,22 +25,65 @@ type ControlLog = Arc<Mutex<Vec<ControlMessage>>>;
 // Worker helper (needs the private core lock)
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RecordedPublish {
+    topic: String,
+    payload: Vec<u8>,
+    qos: u8,
+    retain: bool,
+}
+
+type PublishLog = Arc<Mutex<Vec<RecordedPublish>>>;
+
 /// Register a live dummy worker for `connection_id` (so the state treats the
 /// connection as active) and return its generation plus a log of the control
 /// messages it received. The dummy consumes `Stop` so `disconnect` completes
 /// immediately without waiting for the real worker timeout.
 fn mark_active(state: &AppState, connection_id: &str) -> (u64, ControlLog) {
+    let (generation, log, _publish_log) = mark_active_with_publish(state, connection_id, Ok(()));
+    (generation, log)
+}
+
+/// Like `mark_active`, but records publish requests and answers each with
+/// `reply`. Used to test the command -> worker reply path without a broker.
+fn mark_active_with_publish(
+    state: &AppState,
+    connection_id: &str,
+    reply: Result<(), String>,
+) -> (u64, ControlLog, PublishLog) {
     let mut core = state.lock_core();
     let generation = core.bump_generation(connection_id);
     let (control_tx, mut control_rx) = tokio::sync::mpsc::unbounded_channel::<ControlMessage>();
+    let (publish_tx, mut publish_rx) = tokio::sync::mpsc::unbounded_channel::<PublishCommand>();
     let log: ControlLog = Arc::new(Mutex::new(Vec::new()));
     let task_log = log.clone();
+    let publish_log: PublishLog = Arc::new(Mutex::new(Vec::new()));
+    let task_publish_log = publish_log.clone();
     let join = tokio::spawn(async move {
-        while let Some(message) = control_rx.recv().await {
-            let stop = message == ControlMessage::Stop;
-            task_log.lock().unwrap().push(message);
-            if stop {
-                break;
+        loop {
+            tokio::select! {
+                message = control_rx.recv() => match message {
+                    Some(message) => {
+                        let stop = message == ControlMessage::Stop;
+                        task_log.lock().unwrap().push(message);
+                        if stop {
+                            break;
+                        }
+                    }
+                    None => break,
+                },
+                command = publish_rx.recv() => match command {
+                    Some(command) => {
+                        task_publish_log.lock().unwrap().push(RecordedPublish {
+                            topic: command.topic.clone(),
+                            payload: command.payload.clone(),
+                            qos: command.qos,
+                            retain: command.retain,
+                        });
+                        let _ = command.reply.send(reply.clone());
+                    }
+                    None => break,
+                },
             }
         }
     });
@@ -49,6 +92,7 @@ fn mark_active(state: &AppState, connection_id: &str) -> (u64, ControlLog) {
         WorkerHandle {
             generation,
             control_tx,
+            publish_tx,
             join,
         },
     );
@@ -56,7 +100,7 @@ fn mark_active(state: &AppState, connection_id: &str) -> (u64, ControlLog) {
         connection_id,
         ConnectionStatus::Connected,
     ));
-    (generation, log)
+    (generation, log, publish_log)
 }
 
 fn control_messages(log: &ControlLog) -> Vec<ControlMessage> {
@@ -1755,4 +1799,144 @@ async fn supervisor_reconnects_refused_ports_and_manual_disconnect_stops_retries
     let after = sink.statuses().len();
     state.disconnect(&id_b).await.unwrap();
     assert_eq!(sink.statuses().len(), after);
+}
+
+// ---------------------------------------------------------------------------
+// Publish: validation and the AppState -> worker request/reply path
+// ---------------------------------------------------------------------------
+
+#[test]
+fn publish_validation_preserves_bytes_and_rejects_bad_inputs() {
+    use crate::models::MAX_PACKET_SIZE;
+
+    let mut request = PublishInput {
+        connection_id: "c1".to_string(),
+        topic: "factory/line-1/command".to_string(),
+        payload_base64: STANDARD.encode([0u8, 0xff, b'\n', b' ', b'a']),
+        qos: 2,
+        retain: true,
+    };
+    let validated = validate_publish(&request).unwrap();
+    assert_eq!(validated.topic, "factory/line-1/command");
+    assert_eq!(validated.payload, vec![0u8, 0xff, b'\n', b' ', b'a']);
+    assert_eq!(validated.qos, 2);
+    assert!(validated.retain);
+
+    // Empty payload is a valid MQTT publish (the usual way to clear a retained
+    // message when the retain flag is set).
+    request.payload_base64 = String::new();
+    assert!(validate_publish(&request).unwrap().payload.is_empty());
+
+    request.topic = String::new();
+    assert!(validate_publish(&request).unwrap_err().contains("不能为空"));
+    request.topic = "a/+/b".to_string();
+    assert!(validate_publish(&request).unwrap_err().contains("通配符"));
+    request.topic = "a/#".to_string();
+    assert!(validate_publish(&request).unwrap_err().contains("通配符"));
+    request.topic = "a\0b".to_string();
+    assert!(validate_publish(&request).unwrap_err().contains("空字符"));
+    request.topic = "x".repeat(65_536);
+    assert!(validate_publish(&request).unwrap_err().contains("65535"));
+    request.topic = "valid/topic".to_string();
+
+    request.qos = -1;
+    assert!(validate_publish(&request).unwrap_err().contains("QoS"));
+    request.qos = 3;
+    assert!(validate_publish(&request).unwrap_err().contains("QoS"));
+    request.qos = 0;
+
+    request.payload_base64 = "not base64!".to_string();
+    assert!(validate_publish(&request).unwrap_err().contains("Base64"));
+
+    // Topic + payload must leave room for the MQTT header within the same
+    // 32 MiB packet ceiling used by the client.
+    request.payload_base64 = STANDARD.encode(vec![0u8; MAX_PACKET_SIZE]);
+    assert!(validate_publish(&request).unwrap_err().contains("32 MiB"));
+}
+
+#[tokio::test]
+async fn publish_message_sends_exact_topic_payload_qos_and_retain_to_the_worker() {
+    let (_dir, state, _store, _sink) = make_state("publish-success");
+    let record = state.save_connection(input("发布测试")).await.unwrap();
+    let id = record.config.id.clone();
+    let (_generation, _control_log, publish_log) = mark_active_with_publish(&state, &id, Ok(()));
+
+    let bytes = vec![0u8, 0xff, b'\n', b' ', b'x'];
+    state
+        .publish_message(PublishInput {
+            connection_id: id.clone(),
+            topic: "factory/line-1/command".to_string(),
+            payload_base64: STANDARD.encode(&bytes),
+            qos: 1,
+            retain: true,
+        })
+        .await
+        .unwrap();
+
+    let recorded = publish_log.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].topic, "factory/line-1/command");
+    assert_eq!(recorded[0].payload, bytes);
+    assert_eq!(recorded[0].qos, 1);
+    assert!(recorded[0].retain);
+}
+
+#[tokio::test]
+async fn publish_message_rejects_offline_unknown_and_reconnecting_connections() {
+    let (_dir, state, _store, _sink) = make_state("publish-offline");
+    let record = state.save_connection(input("发布测试")).await.unwrap();
+    let id = record.config.id.clone();
+    let request = |connection_id: &str| PublishInput {
+        connection_id: connection_id.to_string(),
+        topic: "a/b".to_string(),
+        payload_base64: STANDARD.encode(b"hello"),
+        qos: 0,
+        retain: false,
+    };
+
+    let error = state.publish_message(request(&id)).await.unwrap_err();
+    assert!(error.contains("发布测试"), "{error}");
+    assert!(error.contains("未连接"), "{error}");
+
+    let missing = state
+        .publish_message(request("does-not-exist"))
+        .await
+        .unwrap_err();
+    assert!(missing.contains("连接不存在"), "{missing}");
+
+    let (_generation, _control_log, publish_log) = mark_active_with_publish(&state, &id, Ok(()));
+    {
+        let mut core = state.lock_core();
+        core.set_status(ConnectionStatusDto::new(
+            &id,
+            ConnectionStatus::Reconnecting,
+        ));
+    }
+    let error = state.publish_message(request(&id)).await.unwrap_err();
+    assert!(error.contains("未连接"), "{error}");
+    assert!(
+        publish_log.lock().unwrap().is_empty(),
+        "a reconnecting connection must not queue a publish"
+    );
+}
+
+#[tokio::test]
+async fn publish_message_surfaces_worker_rejection() {
+    let (_dir, state, _store, _sink) = make_state("publish-rejected");
+    let record = state.save_connection(input("发布测试")).await.unwrap();
+    let id = record.config.id.clone();
+    let (_generation, _control_log, _publish_log) =
+        mark_active_with_publish(&state, &id, Err("Broker 拒绝了这次发布".to_string()));
+
+    let error = state
+        .publish_message(PublishInput {
+            connection_id: id,
+            topic: "a/b".to_string(),
+            payload_base64: STANDARD.encode(b"hello"),
+            qos: 1,
+            retain: false,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Broker 拒绝了这次发布");
 }

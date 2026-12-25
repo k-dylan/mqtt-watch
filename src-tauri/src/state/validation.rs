@@ -6,10 +6,13 @@
 
 use std::collections::HashSet;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+
 use crate::categories;
 use crate::models::{
-    ConnectionConfig, ConnectionInput, PersistedState, Preferences, Subscription,
-    MAX_MESSAGE_LIMIT, MIN_MESSAGE_LIMIT, STATE_VERSION,
+    ConnectionConfig, ConnectionInput, PersistedState, Preferences, PublishInput, Subscription,
+    MAX_MESSAGE_LIMIT, MAX_PACKET_SIZE, MIN_MESSAGE_LIMIT, STATE_VERSION,
 };
 use crate::processors;
 
@@ -243,4 +246,61 @@ where
         }
     }
     Ok(())
+}
+
+/// A validated publish request, with the payload decoded exactly once.
+#[derive(Debug)]
+pub(super) struct ValidatedPublish {
+    pub(super) topic: String,
+    pub(super) payload: Vec<u8>,
+    pub(super) qos: u8,
+    pub(super) retain: bool,
+}
+
+/// Validate a topic name (not a filter): non-empty, no wildcards / NUL, fits
+/// the MQTT UTF-8 length limit. Publish topics must always be exact.
+pub(super) fn validate_publish_topic(topic: &str) -> Result<(), String> {
+    if topic.is_empty() {
+        return Err("Topic 不能为空".to_string());
+    }
+    if topic.contains('+') || topic.contains('#') {
+        return Err("发布 Topic 不能包含通配符「+」或「#」".to_string());
+    }
+    if topic.contains('\0') {
+        return Err("Topic 不能包含空字符（U+0000）".to_string());
+    }
+    if topic.len() > 65_535 {
+        return Err(format!(
+            "Topic 过长：UTF-8 编码后为 {} 字节，超过 65535 字节上限",
+            topic.len()
+        ));
+    }
+    Ok(())
+}
+
+/// Validate the whole `publish_message` input. `payload_base64` is the single
+/// source of truth for the bytes that go on the wire; no whitespace trimming or
+/// newline appending happens here.
+pub(super) fn validate_publish(input: &PublishInput) -> Result<ValidatedPublish, String> {
+    if !(0..=2).contains(&input.qos) {
+        return Err(format!("QoS 必须为 0、1 或 2（当前：{}）", input.qos));
+    }
+    validate_publish_topic(&input.topic)?;
+
+    let payload = STANDARD
+        .decode(input.payload_base64.as_bytes())
+        .map_err(|error| format!("payload 的 Base64 数据无法解码：{error}"))?;
+
+    // Leave room for the fixed header, topic field, packet id and (MQTT 5)
+    // empty properties; rumqttc enforces the same 32 MiB outgoing cap.
+    if input.topic.len() + payload.len() + 64 > MAX_PACKET_SIZE {
+        return Err("payload 过大：Topic 与 payload 合计超过 32 MiB 报文上限".to_string());
+    }
+
+    Ok(ValidatedPublish {
+        topic: input.topic.clone(),
+        payload,
+        qos: input.qos as u8,
+        retain: input.retain,
+    })
 }

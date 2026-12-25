@@ -858,3 +858,164 @@ async fn suback_failure_is_reported_and_live_subscription_edits_reach_the_broker
     .await;
     flusher.abort();
 }
+
+// ---------------------------------------------------------------------------
+// E2E 4: mosquitto — AppState::publish_message over MQTT 3.1.1 and MQTT 5
+// ---------------------------------------------------------------------------
+
+#[tokio::test]
+async fn mosquitto_publish_message_reaches_subscribers_with_exact_bytes_qos_and_retain() {
+    if !mosquitto_available() {
+        eprintln!("skipping mosquitto E2E: mosquitto not installed");
+        return;
+    }
+    let port = free_port();
+    let mut broker = Broker::start(port, "e2e-publish-broker");
+    let (_dir, state, _store, sink) = make_state("e2e-publish-state");
+    let flusher = start_flusher(&state);
+
+    let mut receiver = input("E2E 发布接收者");
+    receiver.port = port as i64;
+    receiver.client_id = format!("mw-e2e-pub-rx-{}", uuid::Uuid::new_v4().simple());
+    receiver.subscriptions = vec![SubscriptionInput {
+        filter: "publish/#".to_string(),
+        qos: 2,
+    }];
+
+    let mut v4_publisher = input("E2E 发布 3.1.1");
+    v4_publisher.port = port as i64;
+    v4_publisher.client_id = format!("mw-e2e-pub-v4-{}", uuid::Uuid::new_v4().simple());
+    v4_publisher.subscriptions = Vec::new();
+
+    let mut v5_publisher = input("E2E 发布 5");
+    v5_publisher.port = port as i64;
+    v5_publisher.mqtt_version = MqttVersion::V5;
+    v5_publisher.client_id = format!("mw-e2e-pub-v5-{}", uuid::Uuid::new_v4().simple());
+    v5_publisher.subscriptions = Vec::new();
+
+    let receiver_id = state.save_connection(receiver).await.unwrap().config.id;
+    let v4_id = state.save_connection(v4_publisher).await.unwrap().config.id;
+    let v5_id = state.save_connection(v5_publisher).await.unwrap().config.id;
+
+    for id in [&receiver_id, &v4_id, &v5_id] {
+        state.connect(id).await.unwrap();
+        wait_status(
+            &sink,
+            id,
+            |status| status.status == ConnectionStatus::Connected,
+            Duration::from_secs(8),
+        )
+        .await;
+    }
+    // Let the receiver's SUBSCRIBE round-trip finish before publishing.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+
+    // MQTT 3.1.1, QoS 1, arbitrary bytes (including NUL / non-UTF-8).
+    let binary = vec![0u8, 0xff, b'\r', b'\n', 0x7b, 0x80];
+    state
+        .publish_message(PublishInput {
+            connection_id: v4_id.clone(),
+            topic: "publish/v4/binary".to_string(),
+            payload_base64: STANDARD.encode(&binary),
+            qos: 1,
+            retain: false,
+        })
+        .await
+        .unwrap();
+
+    let after_v4 = wait_messages(&state, &receiver_id, 1, Duration::from_secs(5)).await;
+    let v4_message = after_v4
+        .iter()
+        .find(|m| m.topic == "publish/v4/binary")
+        .expect("subscriber receives the MQTT 3.1.1 publish");
+    assert_eq!(STANDARD.decode(&v4_message.payload_base64).unwrap(), binary);
+    assert_eq!(v4_message.payload_bytes, binary.len());
+    assert_eq!(v4_message.qos, 1);
+
+    // MQTT 5, QoS 2, retained message. The existing subscriber receives the
+    // live publication; a later subscriber receives it as a retained delivery.
+    state
+        .publish_message(PublishInput {
+            connection_id: v5_id.clone(),
+            topic: "publish/v5/retained".to_string(),
+            payload_base64: STANDARD.encode("held for later"),
+            qos: 2,
+            retain: true,
+        })
+        .await
+        .unwrap();
+
+    let after_v5 = wait_messages(&state, &receiver_id, 2, Duration::from_secs(5)).await;
+    let v5_message = after_v5
+        .iter()
+        .find(|m| m.topic == "publish/v5/retained")
+        .expect("subscriber receives the MQTT 5 publish");
+    assert_eq!(
+        STANDARD.decode(&v5_message.payload_base64).unwrap(),
+        b"held for later"
+    );
+    assert_eq!(v5_message.qos, 2);
+
+    let mut late_subscriber = input("E2E 发布迟订阅者");
+    late_subscriber.port = port as i64;
+    late_subscriber.client_id = format!("mw-e2e-pub-late-{}", uuid::Uuid::new_v4().simple());
+    late_subscriber.subscriptions = vec![SubscriptionInput {
+        filter: "publish/v5/retained".to_string(),
+        qos: 1,
+    }];
+    let late_id = state
+        .save_connection(late_subscriber)
+        .await
+        .unwrap()
+        .config
+        .id;
+    state.connect(&late_id).await.unwrap();
+    wait_status(
+        &sink,
+        &late_id,
+        |status| status.status == ConnectionStatus::Connected,
+        Duration::from_secs(8),
+    )
+    .await;
+    let retained_delivery = wait_messages(&state, &late_id, 1, Duration::from_secs(5)).await;
+    assert_eq!(retained_delivery.len(), 1);
+    assert_eq!(retained_delivery[0].topic, "publish/v5/retained");
+    assert!(
+        retained_delivery[0].retain,
+        "a new subscriber must receive the message as retained"
+    );
+    assert_eq!(
+        STANDARD
+            .decode(&retained_delivery[0].payload_base64)
+            .unwrap(),
+        b"held for later"
+    );
+    assert_eq!(retained_delivery[0].qos, 1);
+
+    // Once disconnected, the same command is rejected instead of queued.
+    state.disconnect(&v4_id).await.unwrap();
+    wait_status(
+        &sink,
+        &v4_id,
+        |status| status.status == ConnectionStatus::Disconnected,
+        Duration::from_secs(2),
+    )
+    .await;
+    let error = state
+        .publish_message(PublishInput {
+            connection_id: v4_id.clone(),
+            topic: "publish/v4/after-disconnect".to_string(),
+            payload_base64: STANDARD.encode("must not arrive"),
+            qos: 0,
+            retain: false,
+        })
+        .await
+        .unwrap_err();
+    assert!(error.contains("未连接"), "{error}");
+
+    for id in [&receiver_id, &v5_id, &late_id] {
+        state.disconnect(id).await.unwrap();
+    }
+    flusher.abort();
+    broker.kill();
+}

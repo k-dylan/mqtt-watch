@@ -8,7 +8,8 @@
 //! Locking model:
 //! * `ops_lock` (async) serializes every operation that mutates state.json or
 //!   the connection lifecycle (save/delete connection or category, preferences,
-//!   connect, disconnect). It may be held across awaits.
+//!   connect, disconnect) and publishing (so a send cannot race a disconnect or
+//!   reconnect). It may be held across awaits.
 //! * `core` (sync `Mutex`) guards the in-memory data and is only held for short,
 //!   non-async sections. Status events are emitted while it is held so that
 //!   event order matches mutation order; a worker whose generation is stale can
@@ -28,9 +29,9 @@ use crate::categories;
 use crate::models::{
     Bootstrap, Category, CategoryInput, ConnectionInput, ConnectionRecord, ConnectionStatus,
     ConnectionStatusDto, ExportRequest, IncomingMessage, MessageDto, PersistedState, Preferences,
-    Subscription, STATE_VERSION,
+    PublishInput, Subscription, STATE_VERSION,
 };
-use crate::mqtt::{ControlMessage, WorkerHandle};
+use crate::mqtt::{ControlMessage, PublishCommand, WorkerChannels, WorkerHandle};
 use crate::storage::{self, ExportRow, PasswordStore};
 
 mod dto;
@@ -39,7 +40,7 @@ mod validation;
 use dto::{build_export_row, build_message_dto};
 use validation::{
     immutable_changes, normalize_connection_input, validate_persisted_state, validate_preferences,
-    PasswordAction,
+    validate_publish, PasswordAction,
 };
 
 /// Event sink abstraction so `AppState` can be unit-tested without a Tauri
@@ -539,6 +540,7 @@ impl AppState {
         };
 
         let (control_tx, control_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (publish_tx, publish_rx) = tokio::sync::mpsc::unbounded_channel();
         let (start_tx, start_rx) = oneshot::channel();
         let join = tokio::spawn(crate::mqtt::run_worker(
             self.clone(),
@@ -546,7 +548,10 @@ impl AppState {
             generation,
             config,
             password,
-            control_rx,
+            WorkerChannels {
+                control_rx,
+                publish_rx,
+            },
             start_rx,
         ));
         {
@@ -556,6 +561,7 @@ impl AppState {
                 WorkerHandle {
                     generation,
                     control_tx,
+                    publish_tx,
                     join,
                 },
             );
@@ -989,6 +995,70 @@ impl AppState {
             }
         }
         Ok(preferences)
+    }
+
+    // -----------------------------------------------------------------------
+    // Publish
+    // -----------------------------------------------------------------------
+
+    /// Send exactly one MQTT PUBLISH on the current connection's session.
+    ///
+    /// The request is routed to the worker that owns the live rumqttc client;
+    /// it never bypasses worker generation/status. Offline or reconnecting
+    /// connections reject the request immediately — packets are not queued for
+    /// later delivery. `Ok(())` means the packet was accepted by the local
+    /// connection (QoS 0) or queued for its MQTT QoS flow (QoS 1/2); it does
+    /// not claim that the broker acknowledged it.
+    pub async fn publish_message(&self, input: PublishInput) -> Result<(), String> {
+        let validated = validate_publish(&input)?;
+        // Serialize with connect/disconnect/delete so a send cannot race a
+        // worker replacement. The worker only touches `core`, never this lock.
+        let _guard = self.inner.ops_lock.lock().await;
+
+        let (connection_name, publish_tx) = {
+            let core = self.lock_core();
+            ensure_loaded(&core)?;
+            let connection_name = core
+                .connections
+                .iter()
+                .find(|record| record.config.id == input.connection_id)
+                .map(|record| record.config.name.clone())
+                .ok_or_else(|| format!("连接不存在：{}", input.connection_id))?;
+            if core.status_for(&input.connection_id).status != ConnectionStatus::Connected {
+                return Err(format!(
+                    "服务「{connection_name}」当前未连接，报文未发送。请先连接后再试。"
+                ));
+            }
+            let worker = core.workers.get(&input.connection_id).ok_or_else(|| {
+                format!("服务「{connection_name}」的连接尚未就绪，报文未发送。请稍后重试。")
+            })?;
+            (connection_name, worker.publish_tx.clone())
+        };
+
+        let (reply_tx, reply_rx) = oneshot::channel();
+        let command = PublishCommand {
+            topic: validated.topic,
+            payload: validated.payload,
+            qos: validated.qos,
+            retain: validated.retain,
+            reply: reply_tx,
+        };
+        if publish_tx.send(command).is_err() {
+            return Err(format!(
+                "服务「{connection_name}」的连接已断开，报文未发送。请确认连接状态后重试。"
+            ));
+        }
+
+        match tokio::time::timeout(std::time::Duration::from_secs(8), reply_rx).await {
+            Ok(Ok(Ok(()))) => Ok(()),
+            Ok(Ok(Err(error))) => Err(error),
+            Ok(Err(_)) => Err(format!(
+                "服务「{connection_name}」的连接状态已变化，发送未完成。请确认连接状态后重试。"
+            )),
+            Err(_) => Err(format!(
+                "等待服务「{connection_name}」发送报文超时，报文可能未发出。请确认连接状态后重试。"
+            )),
+        }
     }
 
     // -----------------------------------------------------------------------

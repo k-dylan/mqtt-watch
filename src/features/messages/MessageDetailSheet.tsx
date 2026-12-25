@@ -5,6 +5,7 @@ import {
   Braces,
   Copy,
   FileText,
+  Send,
   Workflow,
 } from "lucide-react";
 import {
@@ -410,6 +411,21 @@ function DetailBody({ message }: { message: MessageDto }) {
 
       {/* 底部复制操作 */}
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border bg-surface-2/70 px-5 py-3">
+        <Button
+          size="sm"
+          variant="outline"
+          className="border-primary-border text-primary hover:bg-primary-soft hover:text-primary"
+          title="预填到下方发送区，不会自动发送"
+          onClick={() => {
+            useApp.getState().prefillSendDraftFromMessage(message);
+            window.setTimeout(() => {
+              document.getElementById("publish-payload")?.focus();
+            }, 0);
+          }}
+        >
+          <Send className="size-3" />
+          以此发送
+        </Button>
         <Button
           size="sm"
           variant="outline"
