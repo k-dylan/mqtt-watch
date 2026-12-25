@@ -7,6 +7,17 @@
 /* ------------------------------------------------------------------ */
 
 :root {
+  /* 文字样式：字体栈与字号缩放系数，由 useTypography 在根元素上写入。 */
+  --ui-font:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  --mono-font:
+    "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
+    "PingFang SC", monospace;
+  --ui-text-scale: 1;
+  --mono-text-scale: 1;
+  --text-scale: var(--ui-text-scale);
+
   --background: #f3f6f4;
   --foreground: #16231f;
 
@@ -181,12 +192,21 @@
   --color-code-literal: var(--code-literal);
   --color-code-punct: var(--code-punct);
 
-  --font-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
-  --font-mono:
-    "SF Mono", ui-monospace, "JetBrains Mono", "Cascadia Code", Menlo, Consolas,
-    monospace;
+  /* 以 --text-scale 为基准的字号阶梯：数值即基准 px，实际大小再乘缩放系数。 */
+  --text-9: calc(9px * var(--text-scale, 1));
+  --text-10: calc(10px * var(--text-scale, 1));
+  --text-10-5: calc(10.5px * var(--text-scale, 1));
+  --text-11: calc(11px * var(--text-scale, 1));
+  --text-11-5: calc(11.5px * var(--text-scale, 1));
+  --text-12: calc(12px * var(--text-scale, 1));
+  --text-12-5: calc(12.5px * var(--text-scale, 1));
+  --text-13: calc(13px * var(--text-scale, 1));
+  --text-13-5: calc(13.5px * var(--text-scale, 1));
+  --text-14: calc(14px * var(--text-scale, 1));
+  --text-15: calc(15px * var(--text-scale, 1));
+
+  --font-sans: var(--ui-font);
+  --font-mono: var(--mono-font);
 
   --radius-xs: 3px;
   --radius-sm: 4px;
@@ -223,7 +243,7 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: calc(12px * var(--ui-text-scale, 1));
     line-height: 1.45;
     -webkit-tap-highlight-color: transparent;
   }
@@ -241,6 +261,19 @@
   textarea::placeholder {
     color: var(--faint);
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* 文字样式                                                             */
+/* ------------------------------------------------------------------ */
+
+/* 等宽字体的子树改用「报文/代码」字号缩放，其余文字用界面字号缩放。 */
+.font-sans {
+  --text-scale: var(--ui-text-scale);
+}
+
+.font-mono {
+  --text-scale: var(--mono-text-scale);
 }
 
 /* ------------------------------------------------------------------ */
@@ -420,7 +453,7 @@ body.is-resizing-send-panel * {
 }
 
 [data-sonner-toast] {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
 }
 
 @media (prefers-reduced-motion: reduce) {

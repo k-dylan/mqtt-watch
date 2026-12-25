@@ -414,8 +414,9 @@ pub fn write_export_file(path: &str, bytes: &[u8]) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::models::{
-        Category, CategoryMode, ConnectionConfig, ConnectionRecord, MqttVersion, Preferences,
-        ProcessorKind, ProcessorStep, Subscription, ThemePreference,
+        Category, CategoryMode, ConnectionConfig, ConnectionRecord, MonoFontPreference,
+        MqttVersion, Preferences, ProcessorKind, ProcessorStep, Subscription, ThemePreference,
+        UiFontPreference,
     };
     use crate::test_utils::TempDir;
 
@@ -453,6 +454,10 @@ mod tests {
             preferences: Preferences {
                 message_limit_per_connection: 5000,
                 theme: ThemePreference::Dark,
+                ui_font: UiFontPreference::Songti,
+                ui_font_size: 13.0,
+                mono_font: MonoFontPreference::Menlo,
+                mono_font_size: 14.0,
             },
         }
     }

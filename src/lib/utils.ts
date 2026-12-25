@@ -1,8 +1,20 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/**
+ * 让 tailwind-merge 认识 styles.css 里自定义的字号 token（text-9 … text-15），
+ * 否则同一元素上的字号覆盖不会按 Tailwind 的冲突规则合并。
+ */
+const mergeClasses = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: ["9", "10", "10-5", "11", "11-5", "12", "12-5", "13", "13-5", "14", "15"],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
+  return mergeClasses(clsx(inputs));
 }
 
 /** 生成前端本地唯一 id（处理器步骤等）。 */

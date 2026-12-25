@@ -29,7 +29,7 @@ export function SwitchField({
         disabled && "opacity-60",
       )}
     >
-      <span className="truncate text-[11px] text-foreground">{label}</span>
+      <span className="truncate text-11 text-foreground">{label}</span>
       <Switch
         id={id}
         checked={checked}

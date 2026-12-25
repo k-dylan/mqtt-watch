@@ -17,7 +17,7 @@ function AlertAction({
     <button
       type="button"
       onClick={onClick}
-      className="shrink-0 self-center rounded px-1 py-[2px] text-[10.5px] font-medium underline-offset-2 outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring/45"
+      className="shrink-0 self-center rounded px-1 py-[2px] text-10-5 font-medium underline-offset-2 outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring/45"
     >
       {children}
     </button>
@@ -41,7 +41,7 @@ function AlertBanner({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-start gap-2 border-b px-4 py-1.5 text-[11.5px]",
+        "flex shrink-0 items-start gap-2 border-b px-4 py-1.5 text-11-5",
         tone === "warn"
           ? "border-warn-border bg-warn-soft text-warn"
           : "border-destructive-border bg-destructive-soft text-destructive",
@@ -93,7 +93,7 @@ export function MessageAlerts() {
                   : "…"}
               </p>
               {rt.error && (
-                <p className="mt-0.5 text-[10.5px] leading-relaxed break-words whitespace-pre-wrap opacity-85">
+                <p className="mt-0.5 text-10-5 leading-relaxed break-words whitespace-pre-wrap opacity-85">
                   {rt.error}
                 </p>
               )}
@@ -183,7 +183,7 @@ export function MessagePausedBar() {
   if (!paused) return null;
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-warn-border bg-warn-soft px-4 py-1.5 text-[11.5px] text-warn">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-warn-border bg-warn-soft px-4 py-1.5 text-11-5 text-warn">
       <Pause className="size-3.5 shrink-0" />
       <span className="font-medium">已暂停</span>
       <span>

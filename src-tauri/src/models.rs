@@ -13,6 +13,13 @@ pub const DEFAULT_MESSAGE_LIMIT: i64 = 20_000;
 pub const MIN_MESSAGE_LIMIT: i64 = 1_000;
 pub const MAX_MESSAGE_LIMIT: i64 = 100_000;
 
+/// Allowed values for the two typography sizes (mirrors
+/// `src/lib/typography-options.ts`).
+pub const UI_FONT_SIZES: [f64; 4] = [11.0, 12.0, 13.0, 14.0];
+pub const MONO_FONT_SIZES: [f64; 8] = [10.0, 11.0, 11.5, 12.0, 13.0, 14.0, 15.0, 16.0];
+pub const DEFAULT_UI_FONT_SIZE: f64 = 12.0;
+pub const DEFAULT_MONO_FONT_SIZE: f64 = 11.5;
+
 /// Default keep alive, used when an input omits the value.
 pub const DEFAULT_KEEP_ALIVE_SECS: i64 = 60;
 
@@ -34,17 +41,53 @@ pub enum ThemePreference {
     Dark,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum UiFontPreference {
+    #[default]
+    System,
+    Pingfang,
+    Songti,
+    Kaiti,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum MonoFontPreference {
+    #[default]
+    System,
+    SfMono,
+    Menlo,
+    Monaco,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preferences {
     #[serde(default = "default_message_limit")]
     pub message_limit_per_connection: i64,
     #[serde(default)]
     pub theme: ThemePreference,
+    #[serde(default)]
+    pub ui_font: UiFontPreference,
+    #[serde(default = "default_ui_font_size")]
+    pub ui_font_size: f64,
+    #[serde(default)]
+    pub mono_font: MonoFontPreference,
+    #[serde(default = "default_mono_font_size")]
+    pub mono_font_size: f64,
 }
 
 fn default_message_limit() -> i64 {
     DEFAULT_MESSAGE_LIMIT
+}
+
+fn default_ui_font_size() -> f64 {
+    DEFAULT_UI_FONT_SIZE
+}
+
+fn default_mono_font_size() -> f64 {
+    DEFAULT_MONO_FONT_SIZE
 }
 
 impl Default for Preferences {
@@ -52,6 +95,10 @@ impl Default for Preferences {
         Self {
             message_limit_per_connection: DEFAULT_MESSAGE_LIMIT,
             theme: ThemePreference::System,
+            ui_font: UiFontPreference::System,
+            ui_font_size: DEFAULT_UI_FONT_SIZE,
+            mono_font: MonoFontPreference::System,
+            mono_font_size: DEFAULT_MONO_FONT_SIZE,
         }
     }
 }
@@ -414,7 +461,7 @@ pub struct ExportRequest {
 
 /// Shape of `state.json`. `connections` holds `ConnectionRecord` (config +
 /// `hasPassword`); the password itself never appears here.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedState {
     pub version: u32,

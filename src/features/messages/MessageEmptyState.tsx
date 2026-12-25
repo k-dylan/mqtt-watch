@@ -40,10 +40,10 @@ export function MessageEmptyState({
       >
         {icon}
       </div>
-      <h2 className="mt-3.5 text-[13.5px] font-semibold tracking-tight text-foreground">
+      <h2 className="mt-3.5 text-13-5 font-semibold tracking-tight text-foreground">
         {title}
       </h2>
-      <div className="mt-1.5 max-w-[440px] whitespace-pre-line text-[11.5px] leading-relaxed text-muted-foreground">
+      <div className="mt-1.5 max-w-[440px] whitespace-pre-line text-11-5 leading-relaxed text-muted-foreground">
         {description}
       </div>
       {extra}

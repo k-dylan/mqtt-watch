@@ -97,7 +97,7 @@ const DialogTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn("text-[14px] font-semibold leading-5 tracking-tight text-foreground", className)}
+    className={cn("text-14 font-semibold leading-[1.43] tracking-tight text-foreground", className)}
     {...props}
   />
 ));
@@ -109,7 +109,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn("text-[11.5px] leading-relaxed text-muted-foreground", className)}
+    className={cn("text-11-5 leading-relaxed text-muted-foreground", className)}
     {...props}
   />
 ));

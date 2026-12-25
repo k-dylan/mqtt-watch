@@ -236,7 +236,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
 
         <DialogBody className="space-y-4">
           {locked && (
-            <div className="flex items-start gap-2 rounded-md border border-warn-border bg-warn-soft px-3 py-2.5 text-[11px] leading-relaxed text-warn">
+            <div className="flex items-start gap-2 rounded-md border border-warn-border bg-warn-soft px-3 py-2.5 text-11 leading-relaxed text-warn">
               <Lock className="mt-[1px] size-3.5 shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="font-medium">服务当前{statusText}，连接参数已锁定。</p>
@@ -252,7 +252,7 @@ export function ConnectionFormDialog({ connectionId }: { connectionId: string | 
           {submitError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-[11.5px] text-destructive"
+              className="flex items-start gap-2 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-11-5 text-destructive"
             >
               <AlertTriangle className="mt-[1px] size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 break-words">{submitError}</span>

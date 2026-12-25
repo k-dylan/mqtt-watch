@@ -93,7 +93,7 @@ export function ConnectionFields({
             disabled={locked}
             aria-invalid={fieldErrors.host ? true : undefined}
             aria-describedby={fieldErrors.host ? "conn-host-error" : undefined}
-            className="mt-1.5 font-mono text-[11.5px]"
+            className="mt-1.5 font-mono text-11-5"
           />
           {errorText("host", "conn-host-error")}
         </div>
@@ -113,7 +113,7 @@ export function ConnectionFields({
             disabled={locked}
             aria-invalid={fieldErrors.port ? true : undefined}
             aria-describedby={fieldErrors.port ? "conn-port-error" : undefined}
-            className="mt-1.5 font-mono text-[11.5px] tabular-nums"
+            className="mt-1.5 font-mono text-11-5 tabular-nums"
           />
           {errorText("port", "conn-port-error")}
         </div>
@@ -163,7 +163,7 @@ export function ConnectionFields({
               disabled={locked}
               aria-invalid={fieldErrors.clientId ? true : undefined}
               aria-describedby={fieldErrors.clientId ? "conn-clientId-error" : undefined}
-              className="font-mono text-[11.5px]"
+              className="font-mono text-11-5"
             />
             <Hint label="重新生成默认 Client ID">
               <button
@@ -178,7 +178,7 @@ export function ConnectionFields({
             </Hint>
           </div>
           {errorText("clientId", "conn-clientId-error")}
-          <p className="mt-1 text-[10px] leading-relaxed text-faint">
+          <p className="mt-1 text-10 leading-relaxed text-faint">
             新建时默认生成 mqtt-watch-8 位十六进制；保存后沿用，不会每次连接随机变化。
           </p>
         </div>
@@ -205,7 +205,7 @@ export function ConnectionFields({
               <button
                 type="button"
                 onClick={onToggleClearPassword}
-                className="text-[10.5px] text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/45"
+                className="text-10-5 text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/45"
               >
                 {form.clearPassword ? "撤销清除密码" : "清除已保存的密码"}
               </button>
@@ -221,7 +221,7 @@ export function ConnectionFields({
             disabled={locked}
             className="mt-1.5"
           />
-          <p className="mt-1 text-[10px] leading-relaxed text-faint">{passwordField.hint}</p>
+          <p className="mt-1 text-10 leading-relaxed text-faint">{passwordField.hint}</p>
         </div>
       </div>
 
@@ -239,7 +239,7 @@ export function ConnectionFields({
             disabled={locked}
             aria-invalid={fieldErrors.keepAlive ? true : undefined}
             aria-describedby={fieldErrors.keepAlive ? "conn-keepAlive-error" : undefined}
-            className="mt-1.5 font-mono text-[11.5px] tabular-nums"
+            className="mt-1.5 font-mono text-11-5 tabular-nums"
           />
           {errorText("keepAlive", "conn-keepAlive-error")}
         </div>

@@ -32,10 +32,10 @@ export function AppBar() {
     <header className="appbar-grain flex h-11 shrink-0 items-center gap-2.5 border-b border-border px-3">
       <div className="flex shrink-0 items-center gap-2">
         <BrandMark className="size-6" />
-        <span className="text-[13px] font-semibold tracking-[-0.01em] text-foreground">
+        <span className="text-13 font-semibold tracking-[-0.01em] text-foreground">
           MQTT Watch
         </span>
-        <span className="hidden text-[10.5px] tracking-wide text-faint sm:inline">
+        <span className="hidden text-10-5 tracking-wide text-faint sm:inline">
           MQTT 观察器
         </span>
       </div>
@@ -44,7 +44,7 @@ export function AppBar() {
 
       <div
         aria-current="page"
-        className="flex h-full shrink-0 items-center gap-1.5 border-b-2 border-primary px-1.5 text-[12px] font-medium text-foreground"
+        className="flex h-full shrink-0 items-center gap-1.5 border-b-2 border-primary px-1.5 text-12 font-medium text-foreground"
       >
         <Radio className="size-3.5 text-primary" />
         报文监听
@@ -54,7 +54,7 @@ export function AppBar() {
 
       {connections.length > 0 && (
         <div
-          className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface/70 px-2.5 py-[3px] text-[10.5px] text-muted-foreground"
+          className="flex shrink-0 items-center gap-2 rounded-full border border-border bg-surface/70 px-2.5 py-[3px] text-10-5 text-muted-foreground"
           title={`${connectedCount} 个服务已连接，共 ${connections.length} 个服务`}
         >
           <span
@@ -102,7 +102,7 @@ function ThemeMenu() {
         <Button
           variant="ghost"
           size="sm"
-          className="h-7 shrink-0 gap-1.5 px-2 text-[11.5px] text-muted-foreground hover:text-foreground"
+          className="h-7 shrink-0 gap-1.5 px-2 text-11-5 text-muted-foreground hover:text-foreground"
           aria-label={`主题：${current.label}`}
         >
           <Icon className="size-3.5" />

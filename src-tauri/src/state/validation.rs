@@ -12,7 +12,8 @@ use base64::Engine;
 use crate::categories;
 use crate::models::{
     ConnectionConfig, ConnectionInput, PersistedState, Preferences, PublishInput, Subscription,
-    MAX_MESSAGE_LIMIT, MAX_PACKET_SIZE, MIN_MESSAGE_LIMIT, STATE_VERSION,
+    MAX_MESSAGE_LIMIT, MAX_PACKET_SIZE, MIN_MESSAGE_LIMIT, MONO_FONT_SIZES, STATE_VERSION,
+    UI_FONT_SIZES,
 };
 use crate::processors;
 
@@ -136,6 +137,18 @@ pub(super) fn validate_preferences(preferences: &Preferences) -> Result<(), Stri
     if !(MIN_MESSAGE_LIMIT..=MAX_MESSAGE_LIMIT).contains(&limit) {
         return Err(format!(
             "每连接报文上限必须在 {MIN_MESSAGE_LIMIT}–{MAX_MESSAGE_LIMIT} 之间（当前：{limit}）"
+        ));
+    }
+    if !UI_FONT_SIZES.contains(&preferences.ui_font_size) {
+        return Err(format!(
+            "界面字号必须为 11、12、13 或 14（当前：{}）",
+            preferences.ui_font_size
+        ));
+    }
+    if !MONO_FONT_SIZES.contains(&preferences.mono_font_size) {
+        return Err(format!(
+            "报文/代码字号必须为 10、11、11.5、12、13、14、15 或 16（当前：{}）",
+            preferences.mono_font_size
         ));
     }
     Ok(())

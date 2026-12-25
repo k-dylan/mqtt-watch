@@ -32,7 +32,7 @@ export function MessageStatusBar({
   const sendPanelOpen = useApp((s) => s.sendPanelOpen);
 
   return (
-    <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-border bg-statusbar px-3 text-[10.5px] text-muted-foreground">
+    <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-border bg-statusbar px-3 text-10-5 text-muted-foreground">
       {messagesStatus === "loading" ? (
         <span className="flex items-center gap-1.5">
           <Loader2 className="size-3 animate-spin" />
@@ -82,7 +82,7 @@ export function MessageStatusBar({
         }
         onClick={() => useApp.getState().toggleSendPanel()}
         className={cn(
-          "h-[22px] shrink-0 gap-1 border-primary-border px-1.5 text-[10.5px] text-primary hover:bg-primary-soft hover:text-primary",
+          "h-[22px] shrink-0 gap-1 border-primary-border px-1.5 text-10-5 text-primary hover:bg-primary-soft hover:text-primary",
           sendPanelOpen && "bg-primary-soft",
         )}
       >

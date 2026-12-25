@@ -20,6 +20,7 @@ import { api } from "../ipc";
 import { countUnseenMessages } from "../filter";
 import { trimMessagesByLimit, useApp } from "../store";
 import type { MessageDto } from "../types";
+import { DEFAULT_TYPOGRAPHY } from "../typography-options";
 
 let passed = 0;
 let failed = 0;
@@ -75,7 +76,11 @@ function batch(startId: number, count: number, connectionId = "c1"): MessageDto[
 /** 只重置公共 store 状态；模块级事件日志/序号无需重置（快照按 startEpoch 比较）。 */
 function resetStore(limit: number): void {
   useApp.setState({
-    preferences: { messageLimitPerConnection: limit, theme: "system" },
+    preferences: {
+      messageLimitPerConnection: limit,
+      theme: "system",
+      ...DEFAULT_TYPOGRAPHY,
+    },
     messages: [],
     messagesStatus: "ready",
     messagesError: null,
@@ -380,7 +385,11 @@ async function main(): Promise<void> {
     useApp.setState({
       selectedMessageId: 2,
       detailOpen: true,
-      preferences: { messageLimitPerConnection: 4, theme: "system" },
+      preferences: {
+        messageLimitPerConnection: 4,
+        theme: "system",
+        ...DEFAULT_TYPOGRAPHY,
+      },
     });
     api.getMessages = async () => {
       state().ingestBatch([msg({ id: 11 }), msg({ id: 12 })]);

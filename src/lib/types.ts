@@ -5,9 +5,19 @@
 
 export type ThemePreference = "system" | "light" | "dark";
 
+/** 界面字体预设；取值与 `src-tauri/src/models.rs` 的 UiFontPreference 对应。 */
+export type UiFontPreference = "system" | "pingfang" | "songti" | "kaiti";
+
+/** 报文/代码等宽字体预设；取值与 Rust 的 MonoFontPreference 对应。 */
+export type MonoFontPreference = "system" | "sf-mono" | "menlo" | "monaco";
+
 export type Preferences = {
   messageLimitPerConnection: number;
   theme: ThemePreference;
+  uiFont: UiFontPreference;
+  uiFontSize: number;
+  monoFont: MonoFontPreference;
+  monoFontSize: number;
 };
 
 export type MqttVersion = "3.1.1" | "5";

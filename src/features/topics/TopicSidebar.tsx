@@ -86,15 +86,15 @@ export function TopicSidebar({ width }: { width: number }) {
       <div className="flex shrink-0 items-start justify-between gap-1 px-3 pb-1.5 pt-2.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            <h2 className="text-11 font-semibold uppercase tracking-[0.08em] text-muted-foreground">
               Topic
             </h2>
-            <span className="text-[10px] tabular-nums text-faint">
+            <span className="text-10 tabular-nums text-faint">
               {tree.distinctCount} 个 · {formatNumber(tree.totalMessages)} 条
             </span>
           </div>
           <p
-            className="mt-0.5 truncate text-[11.5px] font-medium text-foreground"
+            className="mt-0.5 truncate text-11-5 font-medium text-foreground"
             title={`当前范围：${scopeName}`}
           >
             {scopeName}
@@ -139,8 +139,8 @@ export function TopicSidebar({ width }: { width: number }) {
           )}
         >
           <ListTree className="size-3.5 shrink-0" />
-          <span className="flex-1 truncate text-[12px] font-medium">全部 topic</span>
-          <span className="shrink-0 text-[10px] tabular-nums text-faint">
+          <span className="flex-1 truncate text-12 font-medium">全部 topic</span>
+          <span className="shrink-0 text-10 tabular-nums text-faint">
             {formatNumber(tree.totalMessages)}
           </span>
         </button>
@@ -149,7 +149,7 @@ export function TopicSidebar({ width }: { width: number }) {
       {topicFilter !== null && filterText !== null && (
         <div className="shrink-0 px-3 pb-2">
           <div
-            className="flex items-center gap-1 rounded-md border border-primary-border bg-primary-soft px-2 py-1 text-[10.5px] text-primary"
+            className="flex items-center gap-1 rounded-md border border-primary-border bg-primary-soft px-2 py-1 text-10-5 text-primary"
             title={`当前 topic 筛选：${filterText}`}
           >
             <Hash className="size-3 shrink-0" />
@@ -179,10 +179,10 @@ export function TopicSidebar({ width }: { width: number }) {
             <span className="flex size-8 items-center justify-center rounded-full bg-surface-2 text-faint">
               <ListTree className="size-4" />
             </span>
-            <p className="text-[11.5px] font-medium text-muted-foreground">
+            <p className="text-11-5 font-medium text-muted-foreground">
               当前范围还没有 topic
             </p>
-            <p className="text-[10.5px] leading-relaxed text-faint">
+            <p className="text-10-5 leading-relaxed text-faint">
               收到报文后，这里会按 / 自动生成 topic 树。
             </p>
           </div>
@@ -268,7 +268,7 @@ function TreeNodeRow({
           }
           className={cn(
             "flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-sm pl-0.5 pr-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/45",
-            hasChildren ? "text-[11.5px]" : "text-[11px]",
+            hasChildren ? "text-11-5" : "text-11",
           )}
         >
           {hasChildren ? (
@@ -297,7 +297,7 @@ function TreeNodeRow({
           </span>
           <span
             className={cn(
-              "ml-auto shrink-0 pl-1.5 text-[10px] tabular-nums",
+              "ml-auto shrink-0 pl-1.5 text-10 tabular-nums",
               selected ? "text-primary/80" : "text-faint",
             )}
           >
@@ -317,7 +317,7 @@ function TreeNodeRow({
               onClick={() => onSelect({ kind: "exact", topic: node.path })}
               style={{ paddingLeft: indent + 20, paddingRight: 6 }}
               className={cn(
-                "flex h-[24px] w-full items-center gap-1.5 rounded-md text-left text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+                "flex h-[24px] w-full items-center gap-1.5 rounded-md text-left text-11 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
                 isExactSelected
                   ? "bg-nav-active font-medium text-primary"
                   : "text-muted-foreground hover:bg-nav-hover hover:text-foreground",
@@ -327,7 +327,7 @@ function TreeNodeRow({
               <span className="truncate">仅本级</span>
               <span
                 className={cn(
-                  "ml-auto shrink-0 pl-1.5 text-[10px] tabular-nums",
+                  "ml-auto shrink-0 pl-1.5 text-10 tabular-nums",
                   isExactSelected ? "text-primary/80" : "text-faint",
                 )}
               >

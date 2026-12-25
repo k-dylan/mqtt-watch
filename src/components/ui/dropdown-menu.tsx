@@ -34,7 +34,7 @@ const DropdownMenuLabel = React.forwardRef<
   <DropdownMenuPrimitive.Label
     ref={ref}
     className={cn(
-      "px-2 pb-1 pt-1.5 text-[10px] font-medium uppercase tracking-wider text-faint",
+      "px-2 pb-1 pt-1.5 text-10 font-medium uppercase tracking-wider text-faint",
       className,
     )}
     {...props}
@@ -49,7 +49,7 @@ const DropdownMenuRadioItem = React.forwardRef<
   <DropdownMenuPrimitive.RadioItem
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center gap-2 rounded-md py-1.5 pl-2 pr-7 text-[12px] outline-none transition-colors data-[highlighted]:bg-surface-3 data-[state=checked]:font-medium",
+      "relative flex cursor-default select-none items-center gap-2 rounded-md py-1.5 pl-2 pr-7 text-12 outline-none transition-colors data-[highlighted]:bg-surface-3 data-[state=checked]:font-medium",
       className,
     )}
     {...props}
@@ -71,7 +71,7 @@ const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-md px-2 py-1.5 text-[12px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3",
+      "relative flex cursor-default select-none items-center rounded-md px-2 py-1.5 text-12 outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3",
       className,
     )}
     {...props}
@@ -86,7 +86,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<
   <DropdownMenuPrimitive.CheckboxItem
     ref={ref}
     className={cn(
-      "relative flex cursor-default select-none items-center rounded-md py-1.5 pl-7 pr-2 text-[12px] outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3",
+      "relative flex cursor-default select-none items-center rounded-md py-1.5 pl-7 pr-2 text-12 outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-3",
       className,
     )}
     checked={checked}

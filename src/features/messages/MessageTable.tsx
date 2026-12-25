@@ -276,7 +276,7 @@ export function MessageTable({
           ref={headerRef}
           role="row"
           aria-rowindex={1}
-          className="grid h-7 shrink-0 items-center gap-x-1.5 border-b border-border bg-table-head pl-3 text-[10px] font-medium text-muted-foreground"
+          className="grid h-7 shrink-0 items-center gap-x-1.5 border-b border-border bg-table-head pl-3 text-10 font-medium text-muted-foreground"
           style={{ paddingRight: 12 + gutter, gridTemplateColumns }}
         >
           {visibleColumns.map((column, index) => {
@@ -361,12 +361,12 @@ export function MessageTable({
         <button
           type="button"
           onClick={onReturnToLatest}
-          className="animate-fade-in absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary-border bg-surface px-2.5 py-1 text-[11px] font-medium text-primary shadow-[0_8px_24px_-8px_rgba(8,22,18,0.4)] outline-none transition-colors hover:bg-primary-soft focus-visible:ring-2 focus-visible:ring-ring/45"
+          className="animate-fade-in absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-primary-border bg-surface px-2.5 py-1 text-11 font-medium text-primary shadow-[0_8px_24px_-8px_rgba(8,22,18,0.4)] outline-none transition-colors hover:bg-primary-soft focus-visible:ring-2 focus-visible:ring-ring/45"
         >
           <ArrowDown className="size-3.5" />
           回到最新
           {unseenCount > 0 && (
-            <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold tabular-nums text-primary-foreground">
+            <span className="rounded-full bg-primary px-1.5 py-px text-10 font-semibold tabular-nums text-primary-foreground">
               {formatNumber(unseenCount)} 条新报文
             </span>
           )}
@@ -511,7 +511,7 @@ function ColumnResizeHandle({
 function CatChip({ category }: { category: Category }) {
   return (
     <span
-      className="inline-flex h-[17px] min-w-0 max-w-full shrink-0 items-center gap-1 rounded-[4px] border px-1 text-[10px] leading-none text-foreground/90"
+      className="inline-flex h-[17px] min-w-0 max-w-full shrink-0 items-center gap-1 rounded-[4px] border px-1 text-10 leading-none text-foreground/90"
       style={{
         backgroundColor: withAlpha(category.color, "1c"),
         borderColor: withAlpha(category.color, "3d"),
@@ -578,7 +578,7 @@ function MessageRow({
         gridTemplateColumns,
       }}
       className={cn(
-        "grid cursor-default select-none items-center gap-x-1.5 border-b border-border/45 px-3 text-[11.5px] outline-none transition-colors",
+        "grid cursor-default select-none items-center gap-x-1.5 border-b border-border/45 px-3 text-11-5 outline-none transition-colors",
         selected
           ? "bg-row-selected shadow-[inset_2px_0_0_var(--primary)]"
           : "hover:bg-row-hover",
@@ -587,7 +587,7 @@ function MessageRow({
       {visibleColumns.has("time") && (
         <div
           role="gridcell"
-          className="truncate font-mono text-[10.5px] tabular-nums text-muted-foreground"
+          className="truncate font-mono text-10-5 tabular-nums text-muted-foreground"
           title={formatDateTime(message.receivedAt)}
         >
           {formatClock(message.receivedAt)}
@@ -596,7 +596,7 @@ function MessageRow({
       {visibleColumns.has("service") && (
         <div
           role="gridcell"
-          className="truncate text-[11px] text-muted-foreground"
+          className="truncate text-11 text-muted-foreground"
           title={connectionName}
         >
           {connectionName}
@@ -604,7 +604,7 @@ function MessageRow({
       )}
       <div
         role="gridcell"
-        className="truncate font-mono text-[11px] font-medium text-foreground/90"
+        className="truncate font-mono text-11 font-medium text-foreground/90"
         title={message.topic}
       >
         {message.topic || "(空 topic)"}
@@ -612,12 +612,12 @@ function MessageRow({
       {visibleColumns.has("category") && (
         <div role="gridcell" className="flex min-w-0 items-center gap-1 overflow-hidden" title={categoryTitle}>
           {cats.length === 0 ? (
-            <span className="truncate text-[10px] text-faint">未分类</span>
+            <span className="truncate text-10 text-faint">未分类</span>
           ) : (
             <>
               <CatChip category={cats[0]} />
               {cats.length > 1 && (
-                <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                <span className="shrink-0 text-10 tabular-nums text-muted-foreground">
                   +{cats.length - 1}
                 </span>
               )}
@@ -628,7 +628,7 @@ function MessageRow({
       {visibleColumns.has("qos") && (
         <div
           role="gridcell"
-          className="text-center font-mono text-[10.5px] tabular-nums text-muted-foreground"
+          className="text-center font-mono text-10-5 tabular-nums text-muted-foreground"
         >
           {message.qos}
         </div>
@@ -636,7 +636,7 @@ function MessageRow({
       {visibleColumns.has("retain") && (
         <div
           role="gridcell"
-          className="text-center text-[10.5px]"
+          className="text-center text-10-5"
           title={message.retain ? "retain = true（保留消息）" : "retain = false"}
         >
           {message.retain ? (
@@ -653,7 +653,7 @@ function MessageRow({
           )}
           <span
             className={cn(
-              "truncate font-mono text-[10.5px]",
+              "truncate font-mono text-10-5",
               hasError ? "text-foreground/75" : "text-muted-foreground",
             )}
           >

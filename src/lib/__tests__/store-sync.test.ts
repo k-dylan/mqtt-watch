@@ -16,6 +16,7 @@
 import { api } from "../ipc";
 import { useApp } from "../store";
 import type { MessageDto } from "../types";
+import { DEFAULT_TYPOGRAPHY } from "../typography-options";
 
 let passed = 0;
 let failed = 0;
@@ -80,7 +81,11 @@ function msg(id: number, connectionId = "c1"): MessageDto {
 
 function resetStore(limit = 1000): void {
   useApp.setState({
-    preferences: { messageLimitPerConnection: limit, theme: "system" },
+    preferences: {
+      messageLimitPerConnection: limit,
+      theme: "system",
+      ...DEFAULT_TYPOGRAPHY,
+    },
     messages: [],
     messagesStatus: "ready",
     messagesError: null,

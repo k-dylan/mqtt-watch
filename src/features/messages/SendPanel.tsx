@@ -265,8 +265,8 @@ export function SendPanel() {
 
       <header className="flex h-8 shrink-0 items-center gap-2 border-b border-border bg-surface-2 px-3">
         <Send className="size-3.5 shrink-0 text-primary" />
-        <h2 className="shrink-0 text-[11.5px] font-medium text-foreground">发送报文</h2>
-        <span className="hidden shrink-0 text-[10px] text-faint sm:inline">
+        <h2 className="shrink-0 text-11-5 font-medium text-foreground">发送报文</h2>
+        <span className="hidden shrink-0 text-10 text-faint sm:inline">
           手动发送 · 不排队 · 断线不补发
         </span>
         <div className="flex-1" />
@@ -287,7 +287,7 @@ export function SendPanel() {
           <div className="flex min-w-[110px] max-w-[210px] grow basis-[130px] flex-col gap-1">
             <span
               id="publish-target-label"
-              className="text-[10px] font-medium leading-none text-muted-foreground"
+              className="text-10 font-medium leading-none text-muted-foreground"
             >
               目标服务
             </span>
@@ -322,7 +322,7 @@ export function SendPanel() {
           <div className="flex min-w-[180px] grow-[2] basis-[220px] flex-col gap-1">
             <label
               htmlFor="publish-topic"
-              className="text-[10px] font-medium leading-none text-muted-foreground"
+              className="text-10 font-medium leading-none text-muted-foreground"
             >
               Topic
             </label>
@@ -336,14 +336,14 @@ export function SendPanel() {
               placeholder="例如：factory/line-1/command"
               spellCheck={false}
               autoComplete="off"
-              className="h-8 font-mono text-[11.5px]"
+              className="h-8 font-mono text-11-5"
             />
           </div>
 
           <div className="flex w-[124px] shrink-0 flex-col gap-1">
             <span
               id="publish-qos-label"
-              className="text-[10px] font-medium leading-none text-muted-foreground"
+              className="text-10 font-medium leading-none text-muted-foreground"
             >
               QoS
             </span>
@@ -370,7 +370,7 @@ export function SendPanel() {
           <div className="flex w-[82px] shrink-0 flex-col gap-1">
             <label
               htmlFor="publish-retain"
-              className="text-[10px] font-medium leading-none text-muted-foreground"
+              className="text-10 font-medium leading-none text-muted-foreground"
             >
               Retain
             </label>
@@ -382,7 +382,7 @@ export function SendPanel() {
                 disabled={sending}
                 aria-describedby="publish-status"
               />
-              <span className="text-[10.5px] text-muted-foreground">
+              <span className="text-10-5 text-muted-foreground">
                 {draft.retain ? "保留" : "不保留"}
               </span>
             </div>
@@ -393,7 +393,7 @@ export function SendPanel() {
           <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1">
             <label
               htmlFor="publish-payload"
-              className="text-[10px] font-medium leading-none text-muted-foreground"
+              className="text-10 font-medium leading-none text-muted-foreground"
             >
               Payload
             </label>
@@ -410,7 +410,7 @@ export function SendPanel() {
                   disabled={sending}
                   onClick={() => useApp.getState().setSendPayloadFormat(option.value)}
                   className={cn(
-                    "h-[22px] rounded px-2 text-[10px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45 disabled:opacity-50",
+                    "h-[22px] rounded px-2 text-10 font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45 disabled:opacity-50",
                     draft.payloadFormat === option.value
                       ? "bg-surface text-foreground shadow-[0_1px_2px_rgba(8,22,18,0.1)]"
                       : "text-muted-foreground hover:text-foreground",
@@ -420,7 +420,7 @@ export function SendPanel() {
                 </button>
               ))}
             </div>
-            <span className="min-w-0 max-w-[180px] truncate text-[10px] text-faint">
+            <span className="min-w-0 max-w-[180px] truncate text-10 text-faint">
               {draft.payloadFormat === "text"
                 ? "按 UTF-8 编码原样发送"
                 : draft.payloadFormat === "hex"
@@ -437,7 +437,7 @@ export function SendPanel() {
                   : "只有文本格式支持格式化 JSON"
               }
               onClick={formatJson}
-              className="ml-auto h-[22px] gap-1 px-1.5 text-[10px] text-muted-foreground hover:text-foreground"
+              className="ml-auto h-[22px] gap-1 px-1.5 text-10 text-muted-foreground hover:text-foreground"
             >
               <Braces className="size-3" />
               格式化 JSON
@@ -454,7 +454,7 @@ export function SendPanel() {
               >
                 <JsonCode
                   text={jsonHighlight}
-                  className="m-0 whitespace-pre text-[11.5px] leading-[1.55] text-foreground"
+                  className="m-0 whitespace-pre text-11-5 leading-[1.55] text-foreground"
                 />
               </div>
             )}
@@ -472,7 +472,7 @@ export function SendPanel() {
               spellCheck={false}
               autoComplete="off"
               className={cn(
-                "relative z-10 h-full min-h-0 w-full resize-none rounded-md border border-input bg-[var(--input-bg)] px-2.5 py-1.5 font-mono text-[11.5px] leading-[1.55] text-foreground shadow-[inset_0_1px_2px_rgba(14,26,22,0.035)] outline-none transition-[border-color,box-shadow] placeholder:text-faint focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/20",
+                "relative z-10 h-full min-h-0 w-full resize-none rounded-md border border-input bg-[var(--input-bg)] px-2.5 py-1.5 font-mono text-11-5 leading-[1.55] text-foreground shadow-[inset_0_1px_2px_rgba(14,26,22,0.035)] outline-none transition-[border-color,box-shadow] placeholder:text-faint focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/20",
                 jsonHighlight !== null &&
                   "bg-transparent text-transparent caret-foreground selection:bg-primary/25 selection:text-transparent",
               )}
@@ -487,7 +487,7 @@ export function SendPanel() {
             aria-live="polite"
             title={status.title}
             className={cn(
-              "flex min-h-[16px] min-w-0 flex-1 items-center gap-1.5 text-[10.5px] leading-4",
+              "flex min-h-[16px] min-w-0 flex-1 items-center gap-1.5 text-10-5 leading-[1.524]",
               status.tone === "error"
                 ? "text-destructive"
                 : status.tone === "success"
@@ -499,7 +499,7 @@ export function SendPanel() {
             <span className="min-w-0 truncate">{status.text}</span>
           </div>
           <span
-            className="shrink-0 text-[10px] leading-none text-faint tabular-nums"
+            className="shrink-0 text-10 leading-none text-faint tabular-nums"
             title="将按当前格式解析为实际发送的字节数"
           >
             {parsedPayload.ok

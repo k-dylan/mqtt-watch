@@ -99,7 +99,7 @@ export function MessageDetailSheet({
             <SheetDescription id="message-detail-desc" className="sr-only">
               报文详情
             </SheetDescription>
-            <div className="flex flex-1 items-center justify-center px-6 text-center text-[12px] leading-relaxed text-muted-foreground">
+            <div className="flex flex-1 items-center justify-center px-6 text-center text-12 leading-relaxed text-muted-foreground">
               该报文已不在当前缓冲区中，可能已因上限淘汰或被清空。
             </div>
           </>
@@ -169,11 +169,11 @@ function DetailBody({ message }: { message: MessageDto }) {
     <div className="flex h-full min-h-0 flex-col">
       {/* 头部：标签 + topic + 分类/处理状态 */}
       <div className="flex shrink-0 flex-col gap-1.5 border-b border-border px-5 pb-3 pt-3.5 pr-12">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+        <div className="flex items-center gap-1.5 text-10 font-semibold uppercase tracking-[0.08em] text-muted-foreground">
           <FileText className="size-3.5" />
           报文详情
         </div>
-        <SheetTitle className="flex items-baseline gap-1.5 font-mono text-[14px] font-semibold leading-snug tracking-tight text-foreground">
+        <SheetTitle className="flex items-baseline gap-1.5 font-mono text-14 font-semibold leading-snug tracking-tight text-foreground">
           <span className="shrink-0 font-medium text-muted-foreground">#{message.id}</span>
           <span className="min-w-0 break-all">{message.topic || "(空 topic)"}</span>
         </SheetTitle>
@@ -182,14 +182,14 @@ function DetailBody({ message }: { message: MessageDto }) {
         </SheetDescription>
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
           {cats.length === 0 ? (
-            <span className="inline-flex h-[20px] items-center rounded-full border border-border bg-surface-2 px-2 text-[10px] text-faint">
+            <span className="inline-flex h-[20px] items-center rounded-full border border-border bg-surface-2 px-2 text-10 text-faint">
               未分类
             </span>
           ) : (
             cats.map((cat) => (
               <span
                 key={cat.id}
-                className="inline-flex h-[20px] items-center gap-1 rounded-full border px-2 text-[10.5px] text-foreground/90"
+                className="inline-flex h-[20px] items-center gap-1 rounded-full border px-2 text-10-5 text-foreground/90"
                 style={{
                   backgroundColor: withAlpha(cat.color, "1f"),
                   borderColor: withAlpha(cat.color, "55"),
@@ -204,12 +204,12 @@ function DetailBody({ message }: { message: MessageDto }) {
               </span>
             ))
           )}
-          <span className="inline-flex h-[20px] items-center rounded-full border border-border bg-surface-2 px-2 text-[10px] text-muted-foreground">
+          <span className="inline-flex h-[20px] items-center rounded-full border border-border bg-surface-2 px-2 text-10 text-muted-foreground">
             QoS {message.qos} · {QOS_TEXT[message.qos]}
           </span>
           <span
             className={cn(
-              "inline-flex h-[20px] items-center rounded-full border px-2 text-[10px]",
+              "inline-flex h-[20px] items-center rounded-full border px-2 text-10",
               message.retain
                 ? "border-primary-border bg-primary-soft font-medium text-primary"
                 : "border-border bg-surface-2 text-muted-foreground",
@@ -220,7 +220,7 @@ function DetailBody({ message }: { message: MessageDto }) {
           <span
             title={chain.length > 0 ? `处理链：${chainText}` : undefined}
             className={cn(
-              "inline-flex h-[20px] items-center rounded-full border px-2 text-[10px] font-medium",
+              "inline-flex h-[20px] items-center rounded-full border px-2 text-10 font-medium",
               statusBadge.cls,
             )}
           >
@@ -233,7 +233,7 @@ function DetailBody({ message }: { message: MessageDto }) {
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 py-4">
         <dl className="grid shrink-0 grid-cols-2 gap-x-5 gap-y-2.5">
           <Prop label="接收时间">
-            <span className="font-mono text-[11px] tabular-nums">
+            <span className="font-mono text-11 tabular-nums">
               {formatDateTime(message.receivedAt)}
             </span>
           </Prop>
@@ -248,14 +248,14 @@ function DetailBody({ message }: { message: MessageDto }) {
           <div className="mt-4 flex shrink-0 items-start gap-2 rounded-lg border border-destructive-border bg-destructive-soft px-3 py-2.5 text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <div className="min-w-0 flex-1">
-              <p className="text-[11.5px] font-medium">
+              <p className="text-11-5 font-medium">
                 报文处理失败，已回退显示原始 payload
               </p>
-              <p className="mt-0.5 break-words whitespace-pre-wrap text-[11px] leading-relaxed opacity-90 select-text">
+              <p className="mt-0.5 break-words whitespace-pre-wrap text-11 leading-relaxed opacity-90 select-text">
                 {message.processingError ?? "处理链执行失败（未返回具体原因）"}
               </p>
               {chain.length > 0 && (
-                <p className="mt-1 text-[10.5px] opacity-75">处理链：{chainText}</p>
+                <p className="mt-1 text-10-5 opacity-75">处理链：{chainText}</p>
               )}
             </div>
           </div>
@@ -284,7 +284,7 @@ function DetailBody({ message }: { message: MessageDto }) {
                 </SegButton>
               </div>
             ) : (
-              <span className="inline-flex h-[30px] items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 text-[10.5px] text-muted-foreground">
+              <span className="inline-flex h-[30px] items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 text-10-5 text-muted-foreground">
                 <Workflow className="size-3" />
                 {message.processingStatus === "error"
                   ? "原始 payload（处理失败回退）"
@@ -292,7 +292,7 @@ function DetailBody({ message }: { message: MessageDto }) {
               </span>
             )}
             {message.processingStatus === "ok" && source === "original" && (
-              <span className="text-[10px] text-faint">正在查看未处理的原始字节</span>
+              <span className="text-10 text-faint">正在查看未处理的原始字节</span>
             )}
           </div>
 
@@ -320,7 +320,7 @@ function DetailBody({ message }: { message: MessageDto }) {
         {/* Payload 面板 */}
         <div className="mt-2 flex min-h-[180px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-code-bg">
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-surface-2/50 px-3 py-1.5">
-            <span className="font-mono text-[10px] tracking-wide text-faint">
+            <span className="font-mono text-10 tracking-wide text-faint">
               {effectiveView === "json"
                 ? "JSON · 格式化"
                 : effectiveView === "text"
@@ -328,7 +328,7 @@ function DetailBody({ message }: { message: MessageDto }) {
                   : "HEX · 字节视图"}
             </span>
             <div className="flex items-center gap-1.5">
-              <span className="text-[10px] tabular-nums text-faint">
+              <span className="text-10 tabular-nums text-faint">
                 {view ? `${formatNumber(view.byteLength)} 字节` : "—"}
               </span>
               <Hint label={copyViewAria} side="top">
@@ -349,7 +349,7 @@ function DetailBody({ message }: { message: MessageDto }) {
 
           <div className="min-h-0 flex-1 overflow-auto p-3">
             {!view ? (
-              <p className="text-[11.5px] text-muted-foreground">没有可显示的 payload。</p>
+              <p className="text-11-5 text-muted-foreground">没有可显示的 payload。</p>
             ) : effectiveView === "json" ? (
               view.json ? (
                 <JsonCode text={view.json.pretty} />
@@ -368,9 +368,9 @@ function DetailBody({ message }: { message: MessageDto }) {
             ) : effectiveView === "text" ? (
               view.text !== null ? (
                 view.text.length === 0 ? (
-                  <p className="font-mono text-[11.5px] text-faint">（空 payload，0 字节）</p>
+                  <p className="font-mono text-11-5 text-faint">（空 payload，0 字节）</p>
                 ) : (
-                  <pre className="whitespace-pre-wrap break-words font-mono text-[11.5px] leading-[1.65] text-foreground/90">
+                  <pre className="whitespace-pre-wrap break-words font-mono text-11-5 leading-[1.65] text-foreground/90">
                     {view.text}
                   </pre>
                 )
@@ -383,14 +383,14 @@ function DetailBody({ message }: { message: MessageDto }) {
                 />
               )
             ) : view.byteLength === 0 ? (
-              <p className="font-mono text-[11.5px] text-faint">（空 payload，0 字节）</p>
+              <p className="font-mono text-11-5 text-faint">（空 payload，0 字节）</p>
             ) : (
               <>
-                <pre className="whitespace-pre font-mono text-[11px] leading-[1.7] text-foreground/85">
+                <pre className="whitespace-pre font-mono text-11 leading-[1.7] text-foreground/85">
                   {view.hex}
                 </pre>
                 {view.hexTruncated && (
-                  <p className="mt-2 border-t border-border/70 pt-2 text-[10.5px] leading-relaxed text-faint">
+                  <p className="mt-2 border-t border-border/70 pt-2 text-10-5 leading-relaxed text-faint">
                     仅显示前 65,536 字节，共 {formatNumber(view.byteLength)} 字节。完整内容可通过「复制原始
                     Base64」获取。
                   </p>
@@ -400,7 +400,7 @@ function DetailBody({ message }: { message: MessageDto }) {
           </div>
         </div>
 
-        <p className="mt-2 shrink-0 text-[10px] leading-relaxed text-faint">
+        <p className="mt-2 shrink-0 text-10 leading-relaxed text-faint">
           {effectiveView === "json"
             ? "JSON 已按 2 空格缩进格式化；复制按钮可复制格式化文本。"
             : effectiveView === "hex"
@@ -458,7 +458,7 @@ function DetailBody({ message }: { message: MessageDto }) {
           <Copy className="size-3" />
           复制原始 Base64
         </Button>
-        <span className="ml-auto hidden text-[10px] text-faint sm:inline">↑ ↓ 切换报文</span>
+        <span className="ml-auto hidden text-10 text-faint sm:inline">↑ ↓ 切换报文</span>
       </div>
     </div>
   );
@@ -475,8 +475,8 @@ function Prop({
 }) {
   return (
     <div className={cn("min-w-0", className)}>
-      <dt className="text-[10px] font-medium tracking-[0.04em] text-faint">{label}</dt>
-      <dd className="mt-0.5 break-words text-[11.5px] leading-snug text-foreground">
+      <dt className="text-10 font-medium tracking-[0.04em] text-faint">{label}</dt>
+      <dd className="mt-0.5 break-words text-11-5 leading-snug text-foreground">
         {children}
       </dd>
     </div>
@@ -500,7 +500,7 @@ function SegButton({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+        "inline-flex h-6 items-center gap-1 rounded-[5px] px-2 text-11 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
         active
           ? "bg-primary-soft font-medium text-primary shadow-[inset_0_0_0_1px_var(--primary-border)]"
           : "text-muted-foreground hover:text-foreground",
@@ -525,8 +525,8 @@ function ViewFallback({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-1.5 py-6 text-center">
-      <p className="text-[11.5px] font-medium text-foreground">{message}</p>
-      <p className="max-w-[320px] text-[10.5px] leading-relaxed text-muted-foreground">{hint}</p>
+      <p className="text-11-5 font-medium text-foreground">{message}</p>
+      <p className="max-w-[320px] text-10-5 leading-relaxed text-muted-foreground">{hint}</p>
       <Button size="xs" variant="outline" className="mt-1" onClick={onAction}>
         {actionLabel}
       </Button>

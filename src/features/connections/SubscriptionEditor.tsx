@@ -41,7 +41,7 @@ export function SubscriptionEditor({
         title="订阅"
         hint={`${count} 条订阅`}
       />
-      <p className="text-[10.5px] leading-relaxed text-muted-foreground">
+      <p className="text-10-5 leading-relaxed text-muted-foreground">
         {locked
           ? "服务已连接：保存后新增、删除或修改 QoS 的订阅会立即发送给 broker，SUBACK 失败会在界面提示。"
           : "连接成功后会自动订阅下列全部 topic；修改后需重新保存。"}{" "}
@@ -49,7 +49,7 @@ export function SubscriptionEditor({
       </p>
 
       {rows.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border-strong bg-surface-2 px-3 py-2 text-[11px] text-muted-foreground">
+        <div className="rounded-md border border-dashed border-border-strong bg-surface-2 px-3 py-2 text-11 text-muted-foreground">
           还没有订阅。保存后可在连接时自动订阅；也可以稍后回来添加。
         </div>
       ) : (
@@ -71,7 +71,7 @@ export function SubscriptionEditor({
                     aria-describedby={err ? `sub-${row.key}-error` : undefined}
                     spellCheck={false}
                     autoComplete="off"
-                    className="font-mono text-[11.5px]"
+                    className="font-mono text-11-5"
                   />
                   <Select
                     value={String(row.qos)}
@@ -81,7 +81,7 @@ export function SubscriptionEditor({
                   >
                     <SelectTrigger
                       aria-label={`订阅 ${index + 1} 的 QoS`}
-                      className="h-8 font-mono text-[11px]"
+                      className="h-8 font-mono text-11"
                     >
                       <SelectValue />
                     </SelectTrigger>

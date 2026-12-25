@@ -57,7 +57,7 @@ export function JsonCode({ text, className }: { text: string; className?: string
     return (
       <pre
         className={cn(
-          "whitespace-pre font-mono text-[11.5px] leading-[1.65] text-foreground/90",
+          "whitespace-pre font-mono text-11-5 leading-[1.65] text-foreground/90",
           className,
         )}
       >
@@ -69,7 +69,7 @@ export function JsonCode({ text, className }: { text: string; className?: string
   return (
     <pre
       className={cn(
-        "whitespace-pre font-mono text-[11.5px] leading-[1.65] text-foreground/90",
+        "whitespace-pre font-mono text-11-5 leading-[1.65] text-foreground/90",
         className,
       )}
     >

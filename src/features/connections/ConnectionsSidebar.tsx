@@ -67,10 +67,10 @@ function ExpandedSidebar() {
     <>
       <div className="flex h-10 shrink-0 items-center justify-between gap-1 px-2.5 pt-1">
         <div className="flex items-baseline gap-1.5">
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <h2 className="text-11 font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             服务
           </h2>
-          <span className="text-[10px] tabular-nums text-faint">{connections.length}</span>
+          <span className="text-10 tabular-nums text-faint">{connections.length}</span>
         </div>
         <div className="flex items-center gap-0.5">
           <Hint label="添加服务">
@@ -119,10 +119,10 @@ function ExpandedSidebar() {
             )}
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-[12.5px] font-medium leading-4 text-foreground">
+            <span className="block text-12-5 font-medium leading-[1.28] text-foreground">
               全部服务
             </span>
-            <span className="mt-0.5 block truncate text-[10.5px] leading-3.5 text-muted-foreground" title={summary}>
+            <span className="mt-0.5 block truncate text-10-5 leading-[1.333] text-muted-foreground" title={summary}>
               {summary}
             </span>
           </span>
@@ -140,7 +140,7 @@ function ExpandedSidebar() {
             <button
               type="button"
               onClick={() => useApp.getState().openConnectionDialog(null)}
-              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-nav-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-11 text-muted-foreground outline-none transition-colors hover:bg-nav-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
             >
               <Plus className="size-3.5" />
               添加服务
@@ -153,11 +153,11 @@ function ExpandedSidebar() {
         <button
           type="button"
           onClick={() => useApp.getState().openCategoriesDialog()}
-          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[11.5px] text-muted-foreground outline-none transition-colors hover:bg-nav-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-11-5 text-muted-foreground outline-none transition-colors hover:bg-nav-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <Tags className="size-3.5" />
           分类管理
-          <span className="ml-auto rounded-full bg-surface-3 px-1.5 py-px text-[10px] tabular-nums text-muted-foreground">
+          <span className="ml-auto rounded-full bg-surface-3 px-1.5 py-px text-10 tabular-nums text-muted-foreground">
             {categories.length}
           </span>
         </button>
@@ -173,8 +173,8 @@ function EmptyServices() {
         <Server className="size-4" />
       </span>
       <div>
-        <p className="text-[11.5px] font-medium text-foreground">还没有保存的服务</p>
-        <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">
+        <p className="text-11-5 font-medium text-foreground">还没有保存的服务</p>
+        <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
           添加一个 MQTT 服务，连接后即可开始监听。
         </p>
       </div>
@@ -241,7 +241,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
           <span className="min-w-0 flex-1">
             <span
               className={cn(
-                "block truncate text-[12.5px] leading-4",
+                "block truncate text-12-5 leading-[1.28]",
                 active ? "font-medium text-foreground" : "text-foreground/90",
               )}
             >
@@ -249,7 +249,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
             </span>
             <span
               className={cn(
-                "mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px] leading-3.5",
+                "mt-0.5 flex min-w-0 items-center gap-1 text-10-5 leading-[1.333]",
                 STATUS_TEXT_CLASS[eff],
               )}
             >
@@ -309,7 +309,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
       </div>
 
       {active && hasError && runtime?.error && (
-        <div className="mx-2 mb-2 rounded-md border border-destructive-border bg-destructive-soft px-2 py-1.5 text-[10.5px] leading-relaxed">
+        <div className="mx-2 mb-2 rounded-md border border-destructive-border bg-destructive-soft px-2 py-1.5 text-10-5 leading-relaxed">
           <div className="flex items-start gap-1.5 text-destructive">
             <AlertTriangle className="mt-[1px] size-3 shrink-0" />
             <span className="min-w-0 flex-1 whitespace-pre-wrap break-words select-text">
@@ -349,7 +349,7 @@ function ServiceRow({ conn }: { conn: ConnectionRecord }) {
       )}
 
       {active && !hasError && subErrorCount > 0 && (
-        <div className="mx-2 mb-2 flex items-start gap-1.5 rounded-md border border-warn-border bg-warn-soft px-2 py-1.5 text-[10.5px] leading-relaxed text-warn">
+        <div className="mx-2 mb-2 flex items-start gap-1.5 rounded-md border border-warn-border bg-warn-soft px-2 py-1.5 text-10-5 leading-relaxed text-warn">
           <AlertTriangle className="mt-[1px] size-3 shrink-0" />
           <span className="min-w-0 flex-1">
             {subErrorCount} 项订阅未生效，详情见右侧提示。
@@ -437,7 +437,7 @@ function CollapsedSidebar() {
                 aria-pressed={active}
                 onClick={() => useApp.getState().setConnectionFilter(conn.id)}
                 className={cn(
-                  "relative flex size-8 shrink-0 items-center justify-center rounded-lg border text-[11px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+                  "relative flex size-8 shrink-0 items-center justify-center rounded-lg border text-11 font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
                   active
                     ? "border-primary/50 bg-primary-soft text-primary"
                     : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",

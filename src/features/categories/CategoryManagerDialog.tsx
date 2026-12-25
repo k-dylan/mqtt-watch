@@ -188,9 +188,9 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
     });
   };
 
-  const inputClass = "mt-1.5 font-mono text-[11.5px]";
+  const inputClass = "mt-1.5 font-mono text-11-5";
   const fieldErrorClass =
-    "mt-1 flex items-start gap-1 text-[10.5px] leading-relaxed text-destructive";
+    "mt-1 flex items-start gap-1 text-10-5 leading-relaxed text-destructive";
 
   return (
     <Dialog
@@ -215,7 +215,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
           {/* 左：分类列表 */}
           <div className="flex w-full shrink-0 flex-col border-b border-border sm:w-[236px] sm:border-b-0 sm:border-r">
             <div className="flex items-center justify-between px-3 pb-2 pt-3">
-              <span className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              <span className="text-10-5 font-semibold uppercase tracking-[0.06em] text-muted-foreground">
                 全部分类 <span className="tabular-nums text-faint">{categories.length}</span>
               </span>
               <Button size="xs" variant="outline" onClick={() => requestSelect("new")}>
@@ -225,7 +225,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
               {categories.length === 0 && selectedId !== "new" ? (
-                <div className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-[10.5px] leading-relaxed text-muted-foreground">
+                <div className="rounded-md border border-dashed border-border-strong px-3 py-6 text-center text-10-5 leading-relaxed text-muted-foreground">
                   还没有分类。
                   <br />
                   新建一个分类，按 topic 自动归类报文。
@@ -253,13 +253,13 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                         <span className="min-w-0 flex-1">
                           <span
                             className={cn(
-                              "block truncate text-[12px]",
+                              "block truncate text-12",
                               active ? "font-medium text-foreground" : "text-foreground/90",
                             )}
                           >
                             {cat.name}
                           </span>
-                          <span className="mt-0.5 block truncate text-[10px] text-faint">
+                          <span className="mt-0.5 block truncate text-10 text-faint">
                             {cat.filters.length} 条规则 · {cat.filters[0] ?? "—"}
                           </span>
                         </span>
@@ -275,10 +275,10 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                         <Plus className="size-2.5" />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[12px] font-medium text-foreground">
+                        <span className="block text-12 font-medium text-foreground">
                           新建分类
                         </span>
-                        <span className="mt-0.5 block text-[10px] text-faint">尚未保存</span>
+                        <span className="mt-0.5 block text-10 text-faint">尚未保存</span>
                       </span>
                     </div>
                   )}
@@ -295,10 +295,10 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                   <span className="flex size-9 items-center justify-center rounded-full border border-warn-border bg-warn-soft text-warn">
                     <AlertTriangle className="size-4" />
                   </span>
-                  <p className="text-[12px] font-medium text-foreground">
+                  <p className="text-12 font-medium text-foreground">
                     当前分类有未保存的修改
                   </p>
-                  <p className="max-w-[280px] text-[11px] leading-relaxed text-muted-foreground">
+                  <p className="max-w-[280px] text-11 leading-relaxed text-muted-foreground">
                     切换后会丢失这些修改。可以继续编辑后保存，或放弃修改并切换。
                   </p>
                   <div className="mt-1.5 flex items-center gap-2">
@@ -321,11 +321,11 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
               ) : (
                 <>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[12.5px] font-semibold text-foreground">
+                    <h3 className="text-12-5 font-semibold text-foreground">
                       {selectedId === "new" ? "新建分类" : "编辑分类"}
                     </h3>
                     {dirty && (
-                      <span className="inline-flex items-center gap-1.5 text-[10.5px] text-warn">
+                      <span className="inline-flex items-center gap-1.5 text-10-5 text-warn">
                         <span className="size-1.5 rounded-full bg-warn" aria-hidden="true" />
                         有未保存的修改
                       </span>
@@ -335,7 +335,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                   <div className="mt-3 space-y-3.5">
                     {/* 名称 */}
                     <div>
-                      <Label htmlFor="category-name" className="text-[11.5px]">
+                      <Label htmlFor="category-name" className="text-11-5">
                         名称
                       </Label>
                       <Input
@@ -363,7 +363,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
 
                     {/* 颜色色板 */}
                     <div>
-                      <span className="text-[11.5px] font-medium leading-none text-foreground">
+                      <span className="text-11-5 font-medium leading-none text-foreground">
                         颜色
                       </span>
                       <div
@@ -404,7 +404,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                           );
                         })}
                       </div>
-                      <p className="mt-2 text-[10px] leading-relaxed text-faint">
+                      <p className="mt-2 text-10 leading-relaxed text-faint">
                         颜色用于分类筛选条、分类列与详情标记；色值为 #RRGGBB。
                       </p>
                     </div>
@@ -412,10 +412,10 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                     {/* 匹配规则 */}
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11.5px] font-medium leading-none text-foreground">
+                        <span className="text-11-5 font-medium leading-none text-foreground">
                           匹配规则（topic filter）
                         </span>
-                        <span className="text-[10px] text-faint">任一规则命中即归入</span>
+                        <span className="text-10 text-faint">任一规则命中即归入</span>
                       </div>
 
                       <div className="mt-2 space-y-1.5">
@@ -492,7 +492,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                         添加规则
                       </Button>
 
-                      <p className="mt-2 text-[10px] leading-relaxed text-faint">
+                      <p className="mt-2 text-10 leading-relaxed text-faint">
                         采用 MQTT topic filter 语义：+ 匹配单级，# 匹配多级（只能位于最后一级）；
                         输入时会即时校验并标出位置。分类只按 topic 匹配，不看 payload。
                       </p>
@@ -501,7 +501,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
                     {submitError && (
                       <div
                         role="alert"
-                        className="flex items-start gap-2 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-[11px] text-destructive"
+                        className="flex items-start gap-2 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-11 text-destructive"
                       >
                         <AlertTriangle className="mt-[1px] size-3.5 shrink-0" />
                         <span className="min-w-0 flex-1 break-words">{submitError}</span>
@@ -526,7 +526,7 @@ export function CategoryManagerDialog({ createNew = false }: { createNew?: boole
               删除分类
             </Button>
           ) : (
-            <span className="text-[10px] text-faint">
+            <span className="text-10 text-faint">
               {selectedId === "new" ? "新建分类（尚未保存）" : "未选择分类"}
             </span>
           )}

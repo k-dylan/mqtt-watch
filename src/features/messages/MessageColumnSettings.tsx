@@ -64,7 +64,7 @@ export function MessageColumnSettings({
         >
           <span className="flex flex-col gap-0.5">
             <span>精简显示</span>
-            <span className="text-[10px] text-faint">时间 + Topic + Payload</span>
+            <span className="text-10 text-faint">时间 + Topic + Payload</span>
           </span>
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -74,7 +74,7 @@ export function MessageColumnSettings({
           恢复默认列
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <div className="px-2 pb-1 pt-0.5 text-[10px] text-faint">
+        <div className="px-2 pb-1 pt-0.5 text-10 text-faint">
           Topic 列始终显示
         </div>
       </DropdownMenuContent>

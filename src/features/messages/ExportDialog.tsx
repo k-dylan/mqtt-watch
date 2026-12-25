@@ -214,10 +214,10 @@ export function ExportDialog() {
                     <Icon className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[12px] font-semibold text-foreground">
+                    <span className="block text-12 font-semibold text-foreground">
                       {option.title}
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] leading-relaxed text-muted-foreground">
+                    <span className="mt-0.5 block text-10-5 leading-relaxed text-muted-foreground">
                       {option.desc}
                     </span>
                   </span>
@@ -238,13 +238,13 @@ export function ExportDialog() {
 
           {/* 导出范围摘要 */}
           <div className="mt-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5">
-            <div className="flex items-center justify-between text-[11.5px]">
+            <div className="flex items-center justify-between text-11-5">
               <span className="text-muted-foreground">将导出</span>
               <span className="font-medium tabular-nums text-foreground">
                 {formatNumber(visible.length)} 条报文
               </span>
             </div>
-            <dl className="mt-2 grid grid-cols-[48px_minmax(0,1fr)] gap-x-2 gap-y-1 text-[10.5px] leading-relaxed">
+            <dl className="mt-2 grid grid-cols-[48px_minmax(0,1fr)] gap-x-2 gap-y-1 text-10-5 leading-relaxed">
               <dt className="text-faint">连接</dt>
               <dd className="truncate text-muted-foreground" title={connectionSummary}>
                 {connectionSummary}
@@ -265,9 +265,9 @@ export function ExportDialog() {
           </div>
 
           <div className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-border-strong px-3 py-2">
-            <span className="shrink-0 text-[10.5px] text-faint">默认文件名</span>
+            <span className="shrink-0 text-10-5 text-faint">默认文件名</span>
             <span
-              className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground"
+              className="min-w-0 flex-1 truncate font-mono text-11 text-foreground"
               title={filename}
             >
               {filename}
@@ -277,22 +277,22 @@ export function ExportDialog() {
           {error && (
             <div
               role="alert"
-              className="mt-3 flex items-start gap-2 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-[11.5px] text-destructive"
+              className="mt-3 flex items-start gap-2 rounded-md border border-destructive-border bg-destructive-soft px-3 py-2 text-11-5 text-destructive"
             >
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 break-words">{error}</span>
             </div>
           )}
-          {note && <p className="mt-2.5 text-[10.5px] text-muted-foreground">{note}</p>}
+          {note && <p className="mt-2.5 text-10-5 text-muted-foreground">{note}</p>}
 
-          <p className="mt-2.5 text-[10px] leading-relaxed text-faint">
+          <p className="mt-2.5 text-10 leading-relaxed text-faint">
             JSON 保留完整原始 payload（Base64）、处理结果与筛选快照；CSV 带 UTF-8 BOM 与
             CRLF。导出不包含密码。若系统对话框返回的路径缺少扩展名，会自动补全 .{format}。
           </p>
         </DialogBody>
 
         <DialogFooter>
-          <span className="hidden text-[10px] text-faint sm:inline">
+          <span className="hidden text-10 text-faint sm:inline">
             由系统保存对话框选择位置
           </span>
           <div className="flex-1" />

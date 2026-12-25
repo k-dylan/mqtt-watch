@@ -12,12 +12,32 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useApp } from "@/lib/store";
 import { formatNumber } from "@/lib/format";
 import { THEME_OPTIONS } from "@/lib/theme-options";
+import {
+  DEFAULT_TYPOGRAPHY,
+  MONO_FONT_OPTIONS,
+  MONO_FONT_SIZE_OPTIONS,
+  MONO_FONT_STACKS,
+  UI_FONT_OPTIONS,
+  UI_FONT_SIZE_OPTIONS,
+  UI_FONT_STACKS,
+} from "@/lib/typography-options";
 import { handleRadioGroupKeyDown } from "@/lib/a11y";
 import { cn } from "@/lib/utils";
-import type { ThemePreference } from "@/lib/types";
+import type {
+  MonoFontPreference,
+  ThemePreference,
+  UiFontPreference,
+} from "@/lib/types";
 
 const LIMIT_MIN = 1000;
 const LIMIT_MAX = 100000;
@@ -29,11 +49,28 @@ export function SettingsDialog() {
     String(preferences.messageLimitPerConnection),
   );
   const [theme, setTheme] = useState<ThemePreference>(preferences.theme);
+  const [uiFont, setUiFont] = useState<UiFontPreference>(preferences.uiFont);
+  const [uiFontSize, setUiFontSize] = useState(preferences.uiFontSize);
+  const [monoFont, setMonoFont] = useState<MonoFontPreference>(preferences.monoFont);
+  const [monoFontSize, setMonoFontSize] = useState(preferences.monoFontSize);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const close = () => {
     if (!pending) useApp.getState().closeDialog();
+  };
+
+  const typographyAtDefault =
+    uiFont === DEFAULT_TYPOGRAPHY.uiFont &&
+    uiFontSize === DEFAULT_TYPOGRAPHY.uiFontSize &&
+    monoFont === DEFAULT_TYPOGRAPHY.monoFont &&
+    monoFontSize === DEFAULT_TYPOGRAPHY.monoFontSize;
+
+  const restoreTypography = () => {
+    setUiFont(DEFAULT_TYPOGRAPHY.uiFont);
+    setUiFontSize(DEFAULT_TYPOGRAPHY.uiFontSize);
+    setMonoFont(DEFAULT_TYPOGRAPHY.monoFont);
+    setMonoFontSize(DEFAULT_TYPOGRAPHY.monoFontSize);
   };
 
   const handleSave = async () => {
@@ -53,6 +90,10 @@ export function SettingsDialog() {
     const result = await useApp.getState().savePreferences({
       messageLimitPerConnection: limit,
       theme,
+      uiFont,
+      uiFontSize,
+      monoFont,
+      monoFontSize,
     });
     setPending(false);
     if (result.ok) {
@@ -84,11 +125,11 @@ export function SettingsDialog() {
               <div>
                 <h3
                   id="settings-buffer-title"
-                  className="text-[12px] font-semibold text-foreground"
+                  className="text-12 font-semibold text-foreground"
                 >
                   每连接报文上限
                 </h3>
-                <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">
+                <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
                   每个服务最多保留最近 N 条报文（1,000–100,000），超出时只淘汰该服务最旧的报文。
                 </p>
               </div>
@@ -116,7 +157,7 @@ export function SettingsDialog() {
                   aria-describedby={error ? "settings-limit-error" : undefined}
                   className="pr-10 text-right font-mono tabular-nums"
                 />
-                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-faint">
+                <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-10 text-faint">
                   条
                 </span>
               </div>
@@ -133,7 +174,7 @@ export function SettingsDialog() {
                       }}
                       aria-pressed={active}
                       className={cn(
-                        "inline-flex h-6 items-center rounded-md border px-2 font-mono text-[10px] tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
+                        "inline-flex h-6 items-center rounded-md border px-2 font-mono text-10 tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45",
                         active
                           ? "border-primary-border bg-primary-soft font-medium text-primary"
                           : "border-border bg-surface text-muted-foreground hover:border-border-strong hover:text-foreground",
@@ -150,14 +191,14 @@ export function SettingsDialog() {
               <p
                 id="settings-limit-error"
                 role="alert"
-                className="mt-2 flex items-start gap-1.5 text-[11px] text-destructive"
+                className="mt-2 flex items-start gap-1.5 text-11 text-destructive"
               >
                 <AlertTriangle className="mt-[1px] size-3.5 shrink-0" />
                 {error}
               </p>
             )}
 
-            <p className="mt-2 text-[10px] leading-relaxed text-faint">
+            <p className="mt-2 text-10 leading-relaxed text-faint">
               修改保存后立即按新上限裁剪各连接最旧的报文，并重新获取快照；已被淘汰的报文无法恢复。
               调小上限会立即丢弃超出部分，请谨慎操作。
             </p>
@@ -169,11 +210,11 @@ export function SettingsDialog() {
           <section aria-labelledby="settings-theme-title">
             <h3
               id="settings-theme-title"
-              className="text-[12px] font-semibold text-foreground"
+              className="text-12 font-semibold text-foreground"
             >
               外观主题
             </h3>
-            <p className="mt-0.5 text-[10.5px] leading-relaxed text-muted-foreground">
+            <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
               跟随系统时会监听 macOS 的亮暗切换；保存后立即生效并写入偏好。
             </p>
             <div
@@ -207,7 +248,7 @@ export function SettingsDialog() {
                     />
                     <span
                       className={cn(
-                        "text-[11.5px]",
+                        "text-11-5",
                         active
                           ? "font-medium text-foreground"
                           : "text-muted-foreground",
@@ -221,7 +262,136 @@ export function SettingsDialog() {
             </div>
           </section>
 
-          <div className="mt-4 rounded-md border border-border bg-surface-2 px-3 py-2 text-[10px] leading-relaxed text-faint">
+          <div className="my-4 h-px bg-border" aria-hidden="true" />
+
+          {/* 文字样式 */}
+          <section aria-labelledby="settings-typography-title">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3
+                  id="settings-typography-title"
+                  className="text-12 font-semibold text-foreground"
+                >
+                  文字样式
+                </h3>
+                <p className="mt-0.5 text-10-5 leading-relaxed text-muted-foreground">
+                  界面文字与报文 / 代码文字可分别选择字体和字号，保存后立即生效。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={restoreTypography}
+                disabled={typographyAtDefault || pending}
+                className="shrink-0 rounded text-10-5 text-muted-foreground underline-offset-2 outline-none transition-colors hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-40"
+              >
+                恢复默认
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label="文字样式预览"
+              className="mt-3 rounded-lg border border-border bg-surface-2 px-3 py-2.5"
+            >
+              <p className="text-10 font-medium text-faint">预览</p>
+              <p
+                className="mt-1 break-words text-foreground"
+                style={{
+                  fontFamily: UI_FONT_STACKS[uiFont],
+                  fontSize: `${uiFontSize}px`,
+                  lineHeight: 1.5,
+                }}
+              >
+                服务列表 · 主题 · 设置
+              </p>
+              <p
+                className="mt-1.5 break-words whitespace-pre-wrap text-foreground/85"
+                style={{
+                  fontFamily: MONO_FONT_STACKS[monoFont],
+                  fontSize: `${monoFontSize}px`,
+                  lineHeight: 1.55,
+                }}
+              >
+                {'factory/line-1/state · {"status":"running","temp":23.5}'}
+              </p>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="w-[64px] shrink-0 text-11 font-medium text-foreground">
+                  界面文字
+                </span>
+                <Select
+                  value={uiFont}
+                  onValueChange={(value) => setUiFont(value as UiFontPreference)}
+                >
+                  <SelectTrigger aria-label="界面字体" className="min-w-0 flex-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {UI_FONT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={String(uiFontSize)}
+                  onValueChange={(value) => setUiFontSize(Number(value))}
+                >
+                  <SelectTrigger aria-label="界面字号" className="w-[92px] shrink-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {UI_FONT_SIZE_OPTIONS.map((size) => (
+                      <SelectItem key={size} value={String(size)}>
+                        {size} px
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="w-[64px] shrink-0 text-11 font-medium text-foreground">
+                  报文/代码
+                </span>
+                <Select
+                  value={monoFont}
+                  onValueChange={(value) => setMonoFont(value as MonoFontPreference)}
+                >
+                  <SelectTrigger aria-label="报文/代码字体" className="min-w-0 flex-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MONO_FONT_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={String(monoFontSize)}
+                  onValueChange={(value) => setMonoFontSize(Number(value))}
+                >
+                  <SelectTrigger aria-label="报文/代码字号" className="w-[92px] shrink-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MONO_FONT_SIZE_OPTIONS.map((size) => (
+                      <SelectItem key={size} value={String(size)}>
+                        {size} px
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </section>
+
+          <div className="mt-4 rounded-md border border-border bg-surface-2 px-3 py-2 text-10 leading-relaxed text-faint">
             MQTT Watch 0.1.0 · 报文缓冲不写磁盘，关闭应用即清空；需要留存时请导出。
           </div>
         </DialogBody>
@@ -229,7 +399,7 @@ export function SettingsDialog() {
         <DialogFooter>
           <Label
             htmlFor="settings-limit"
-            className="hidden text-[10px] font-normal text-faint sm:inline"
+            className="hidden text-10 font-normal text-faint sm:inline"
           >
             当前上限 {formatNumber(preferences.messageLimitPerConnection)} 条
           </Label>

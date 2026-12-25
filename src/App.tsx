@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { WorkspaceLayout } from "@/components/WorkspaceLayout";
 import { useResolvedTheme } from "@/hooks/useTheme";
+import { useTypography } from "@/hooks/useTypography";
 import { installNativeContextMenuGuard } from "@/lib/native-context-menu";
 import { useApp } from "@/lib/store";
 
@@ -26,6 +27,7 @@ const TOAST_STYLE = {
 export default function App() {
   const phase = useApp((s) => s.phase);
   const theme = useResolvedTheme();
+  useTypography();
 
   useEffect(() => {
     void useApp.getState().initApp();
@@ -61,9 +63,9 @@ export default function App() {
             toastOptions={{
               classNames: {
                 toast:
-                  "font-sans !text-[12px] !rounded-[10px] !shadow-[0_16px_40px_-12px_rgba(8,22,18,0.35)]",
-                title: "!text-[12px] !font-medium",
-                description: "!text-[11px] !text-muted-foreground",
+                  "font-sans !text-12 !rounded-[10px] !shadow-[0_16px_40px_-12px_rgba(8,22,18,0.35)]",
+                title: "!text-12 !font-medium",
+                description: "!text-11 !text-muted-foreground",
                 actionButton: "!bg-primary !text-primary-foreground",
                 cancelButton: "!bg-surface-3 !text-foreground",
               },

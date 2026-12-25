@@ -32,13 +32,13 @@ export function MessageHeader({
   return (
     <header className="flex shrink-0 flex-col gap-1 border-b border-border bg-panel px-4 pb-2.5 pt-3">
       <div className="flex min-w-0 items-center gap-2">
-        <h1 className="truncate text-[14px] font-semibold tracking-tight text-foreground">
+        <h1 className="truncate text-14 font-semibold tracking-tight text-foreground">
           {title}
         </h1>
         {activeConnection ? (
           <span
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2 py-[2px] text-[10.5px] font-medium",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2 py-[2px] text-10-5 font-medium",
               STATUS_TEXT_CLASS[effectiveStatus(singleRuntime)],
             )}
             title={singleRuntime?.error ?? undefined}
@@ -47,7 +47,7 @@ export function MessageHeader({
             {statusLabel(singleRuntime)}
           </span>
         ) : connections.length > 0 ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2 py-[2px] text-[10.5px] text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface-2 px-2 py-[2px] text-10-5 text-muted-foreground">
             <span
               aria-hidden="true"
               className={cn(
@@ -64,21 +64,21 @@ export function MessageHeader({
         <div className="flex-1" />
 
         {(syncing || resuming) && (
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-[10.5px] text-muted-foreground">
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-10-5 text-muted-foreground">
             <Loader2 className="size-3 animate-spin" />
             {resuming ? "正在同步暂停期间的报文…" : "同步中…"}
           </span>
         )}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-11 text-muted-foreground">
         <span className="tabular-nums">
           {activeConnection
             ? `显示 ${formatNumber(visibleCount)} / ${formatNumber(scopedCount)} 条报文`
             : `显示 ${formatNumber(visibleCount)} / ${formatNumber(scopedCount)} 条报文 · ${connections.length} 个服务`}
         </span>
         {topicFilter && (
-          <span className="inline-flex min-w-0 items-center gap-1 rounded border border-primary-border bg-primary-soft px-1.5 py-px text-[10px] text-primary">
+          <span className="inline-flex min-w-0 items-center gap-1 rounded border border-primary-border bg-primary-soft px-1.5 py-px text-10 text-primary">
             <Hash className="size-2.5 shrink-0" />
             <span
               className="max-w-[220px] truncate font-mono"

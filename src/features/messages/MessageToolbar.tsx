@@ -106,7 +106,7 @@ export function MessageToolbar({
           aria-label="搜索 topic 或 payload"
           spellCheck={false}
           autoComplete="off"
-          className="h-8 min-w-[140px] pl-8 pr-8 text-[11.5px]"
+          className="h-8 min-w-[140px] pl-8 pr-8 text-11-5"
         />
         {keywordInput.length > 0 && (
           <button
@@ -126,7 +126,7 @@ export function MessageToolbar({
 
       {paused && (
         <span
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-warn-border bg-warn-soft px-2 py-[3px] text-[10.5px] font-medium text-warn"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-warn-border bg-warn-soft px-2 py-[3px] text-10-5 font-medium text-warn"
           role="status"
         >
           <Pause className="size-3" />

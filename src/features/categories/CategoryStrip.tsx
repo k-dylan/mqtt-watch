@@ -16,7 +16,7 @@ export function CategoryStrip() {
   const isUncategorized = categoryMode === "uncategorized";
 
   const chipBase =
-    "inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45";
+    "inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full border px-2 text-11 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45";
 
   return (
     <div
@@ -24,7 +24,7 @@ export function CategoryStrip() {
       aria-label="分类筛选"
       className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto px-4 pb-2.5"
     >
-      <span className="mr-1 flex shrink-0 items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-faint">
+      <span className="mr-1 flex shrink-0 items-center gap-1 text-10 font-semibold uppercase tracking-[0.06em] text-faint">
         <Tags className="size-3" />
         分类
       </span>
@@ -104,13 +104,13 @@ export function CategoryStrip() {
       })}
 
       {categories.length === 0 && (
-        <span className="shrink-0 px-1 text-[10.5px] text-faint">还没有分类</span>
+        <span className="shrink-0 px-1 text-10-5 text-faint">还没有分类</span>
       )}
 
       <button
         type="button"
         onClick={() => useApp.getState().openCategoriesDialog({ createNew: true })}
-        className="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full border border-dashed border-border-strong px-2 text-[10.5px] text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/45"
+        className="inline-flex h-[22px] shrink-0 items-center gap-0.5 rounded-full border border-dashed border-border-strong px-2 text-10-5 text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/45"
       >
         <Plus className="size-2.5" />
         新建分类

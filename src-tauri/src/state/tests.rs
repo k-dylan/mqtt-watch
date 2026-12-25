@@ -10,8 +10,9 @@ use base64::Engine;
 
 use super::*;
 use crate::models::{
-    CategoryMode, ExportFilters, ExportFormat, MqttVersion, ProcessingStatus, ProcessorKind,
-    ProcessorStepInput, SubscriptionInput, ThemePreference, DEFAULT_MESSAGE_LIMIT,
+    CategoryMode, ExportFilters, ExportFormat, MonoFontPreference, MqttVersion, ProcessingStatus,
+    ProcessorKind, ProcessorStepInput, SubscriptionInput, ThemePreference, UiFontPreference,
+    DEFAULT_MESSAGE_LIMIT,
 };
 use crate::mqtt::INITIAL_BACKOFF_MS;
 use crate::test_utils::{
@@ -130,6 +131,10 @@ async fn first_bootstrap_has_defaults_and_writes_state_file() {
     assert_eq!(on_disk["version"], 1);
     assert_eq!(on_disk["preferences"]["messageLimitPerConnection"], 20_000);
     assert_eq!(on_disk["preferences"]["theme"], "system");
+    assert_eq!(on_disk["preferences"]["uiFont"], "system");
+    assert_eq!(on_disk["preferences"]["uiFontSize"], 12.0);
+    assert_eq!(on_disk["preferences"]["monoFont"], "system");
+    assert_eq!(on_disk["preferences"]["monoFontSize"], 11.5);
     assert!(on_disk["connections"].as_array().unwrap().is_empty());
     assert!(on_disk.get("password").is_none());
 }
@@ -1070,6 +1075,7 @@ async fn preferences_validate_bounds_trim_buffers_and_persist() {
             .update_preferences(Preferences {
                 message_limit_per_connection: bad_limit,
                 theme: ThemePreference::System,
+                ..Preferences::default()
             })
             .await
             .unwrap_err();
@@ -1093,6 +1099,10 @@ async fn preferences_validate_bounds_trim_buffers_and_persist() {
     let prefs = Preferences {
         message_limit_per_connection: 1_000,
         theme: ThemePreference::Dark,
+        ui_font: UiFontPreference::Kaiti,
+        ui_font_size: 13.0,
+        mono_font: MonoFontPreference::Menlo,
+        mono_font_size: 14.0,
     };
     let returned = state.update_preferences(prefs.clone()).await.unwrap();
     assert_eq!(returned, prefs);
@@ -1117,6 +1127,8 @@ async fn preferences_validate_bounds_trim_buffers_and_persist() {
     let raised = Preferences {
         message_limit_per_connection: 2_000,
         theme: ThemePreference::Light,
+        ui_font_size: 14.0,
+        ..prefs.clone()
     };
     state.update_preferences(raised.clone()).await.unwrap();
     assert_eq!(state.get_bootstrap().unwrap().preferences, raised);
@@ -1124,6 +1136,45 @@ async fn preferences_validate_bounds_trim_buffers_and_persist() {
 
     // Sink only saw the batch that was flushed before preferences changed.
     assert_eq!(sink.batches().len(), 1);
+}
+
+#[test]
+fn preferences_missing_typography_fields_fall_back_to_defaults() {
+    let prefs: Preferences =
+        serde_json::from_str(r#"{"messageLimitPerConnection":20000,"theme":"system"}"#).unwrap();
+    assert_eq!(prefs, Preferences::default());
+}
+
+#[tokio::test]
+async fn preferences_reject_unknown_typography_sizes() {
+    let (_dir, state, _store, _sink) = make_state("preferences-typography");
+    let mut prefs = Preferences::default();
+
+    for bad_size in [10.9, 14.5, f64::NAN] {
+        prefs.ui_font_size = bad_size;
+        let error = state.update_preferences(prefs.clone()).await.unwrap_err();
+        assert!(error.contains("界面字号必须为"), "size {bad_size}: {error}");
+    }
+    prefs.ui_font_size = 12.0;
+    for bad_size in [9.5, 16.5, f64::NAN] {
+        prefs.mono_font_size = bad_size;
+        let error = state.update_preferences(prefs.clone()).await.unwrap_err();
+        assert!(
+            error.contains("报文/代码字号必须为"),
+            "size {bad_size}: {error}"
+        );
+    }
+    prefs.mono_font_size = 11.5;
+
+    prefs.ui_font = UiFontPreference::Songti;
+    prefs.ui_font_size = 14.0;
+    prefs.mono_font = MonoFontPreference::Monaco;
+    prefs.mono_font_size = 16.0;
+    assert_eq!(
+        state.update_preferences(prefs.clone()).await.unwrap(),
+        prefs
+    );
+    assert_eq!(state.get_bootstrap().unwrap().preferences, prefs);
 }
 
 // ---------------------------------------------------------------------------
@@ -1494,6 +1545,7 @@ async fn restart_restores_configuration_but_messages_are_memory_only() {
         .update_preferences(Preferences {
             message_limit_per_connection: 4_321,
             theme: ThemePreference::Light,
+            ..Preferences::default()
         })
         .await
         .unwrap();

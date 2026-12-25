@@ -40,6 +40,7 @@ import {
   type PublishDraft,
 } from "./publish";
 import { loadSendPanelOpen, saveSendPanelOpen } from "./send-panel-prefs";
+import { DEFAULT_TYPOGRAPHY } from "./typography-options";
 
 // 既有测试 / 性能脚本从 store 引入裁剪函数；实现已移到 message-sync。
 export { trimMessagesByLimit } from "./message-sync";
@@ -294,6 +295,7 @@ function ensureListeners(): Promise<void> {
 const INITIAL_PREFERENCES: Preferences = {
   messageLimitPerConnection: 20000,
   theme: "system",
+  ...DEFAULT_TYPOGRAPHY,
 };
 
 /** 打开发送区时的默认目标：当前筛选服务优先，其次第一个已连接服务。 */

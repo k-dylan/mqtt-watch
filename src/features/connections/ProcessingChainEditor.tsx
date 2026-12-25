@@ -41,7 +41,7 @@ export function ProcessingChainEditor({
   return (
     <div>
       {steps.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border-strong bg-surface-2 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+        <div className="rounded-md border border-dashed border-border-strong bg-surface-2 px-3 py-2.5 text-11 leading-relaxed text-muted-foreground">
           未配置处理链：直接使用原始 payload 作为可读文本、搜索与默认来源。
         </div>
       ) : (
@@ -53,14 +53,14 @@ export function ProcessingChainEditor({
                 key={step.id}
                 className="flex items-center gap-2 rounded-md border border-border bg-surface px-2 py-1.5"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[10px] font-semibold tabular-nums text-primary">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-10 font-semibold tabular-nums text-primary">
                   {index + 1}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[11.5px] font-medium leading-tight text-foreground">
+                  <span className="block text-11-5 font-medium leading-tight text-foreground">
                     {processorLabel(step.kind)}
                   </span>
-                  <span className="mt-0.5 block truncate text-[10px] leading-tight text-faint">
+                  <span className="mt-0.5 block truncate text-10 leading-tight text-faint">
                     {meta?.description}
                   </span>
                 </span>
@@ -103,7 +103,7 @@ export function ProcessingChainEditor({
       )}
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="text-[10px] text-faint">添加步骤</span>
+        <span className="text-10 text-faint">添加步骤</span>
         {PROCESSOR_OPTIONS.map((option) => (
           <Button
             key={option.kind}
@@ -120,7 +120,7 @@ export function ProcessingChainEditor({
         ))}
       </div>
 
-      <p className="mt-2 text-[10px] leading-relaxed text-faint">
+      <p className="mt-2 text-10 leading-relaxed text-faint">
         按从上到下的顺序执行，上一步的输出作为下一步的输入。任一步失败，该条报文标记为处理失败并回退原始
         payload；原始字节始终保留。保存后缓冲内已有报文会按新链重新计算。
       </p>

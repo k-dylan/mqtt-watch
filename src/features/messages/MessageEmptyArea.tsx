@@ -150,7 +150,7 @@ export function MessageEmptyArea({ scopedCount }: { scopedCount: number }) {
                 {subs.map((sub) => (
                   <span
                     key={sub.filter}
-                    className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+                    className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-10 text-muted-foreground"
                   >
                     {sub.filter}
                     <span className="text-faint">QoS {sub.qos}</span>
@@ -335,7 +335,7 @@ export function MessageEmptyArea({ scopedCount }: { scopedCount: number }) {
             {chips.map((chip) => (
               <span
                 key={chip}
-                className="max-w-full truncate rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                className="max-w-full truncate rounded border border-border bg-surface-2 px-1.5 py-0.5 text-10 text-muted-foreground"
                 title={chip}
               >
                 {chip}
@@ -388,23 +388,23 @@ export function MessageEmptyArea({ scopedCount }: { scopedCount: number }) {
         title="开始监听你的 MQTT 服务"
         description="添加并连接一个 MQTT 服务，订阅 topic 后，报文会实时出现在这里。支持多个服务并行监听，并可用 topic 树、分类与关键字叠加筛选。"
         extra={
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-[10.5px] text-faint">
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1.5 text-10-5 text-faint">
             <span className="inline-flex items-center gap-1.5">
-              <span className="flex size-4 items-center justify-center rounded-full bg-surface-3 text-[9px] font-semibold text-muted-foreground">
+              <span className="flex size-4 items-center justify-center rounded-full bg-surface-3 text-9 font-semibold text-muted-foreground">
                 1
               </span>
               添加并连接服务
             </span>
             <ChevronRight className="size-3 opacity-70" />
             <span className="inline-flex items-center gap-1.5">
-              <span className="flex size-4 items-center justify-center rounded-full bg-surface-3 text-[9px] font-semibold text-muted-foreground">
+              <span className="flex size-4 items-center justify-center rounded-full bg-surface-3 text-9 font-semibold text-muted-foreground">
                 2
               </span>
               配置订阅
             </span>
             <ChevronRight className="size-3 opacity-70" />
             <span className="inline-flex items-center gap-1.5">
-              <span className="flex size-4 items-center justify-center rounded-full bg-surface-3 text-[9px] font-semibold text-muted-foreground">
+              <span className="flex size-4 items-center justify-center rounded-full bg-surface-3 text-9 font-semibold text-muted-foreground">
                 3
               </span>
               按 topic / 分类 / 关键字筛选

@@ -6,6 +6,11 @@
  */
 import { base64ToBytes } from "./payload";
 import { MAX_PUBLISH_PACKET_BYTES, validatePublishTopic } from "./publish";
+import {
+  DEFAULT_TYPOGRAPHY,
+  isMonoFontSize,
+  isUiFontSize,
+} from "./typography-options";
 import type {
   Bootstrap,
   Category,
@@ -154,7 +159,11 @@ const MOCK_LINE = "conn-line";
 export class MockBackend {
   private connections: ConnectionRecord[] = [];
   private categories: Category[] = [];
-  private preferences: Preferences = { messageLimitPerConnection: 20000, theme: "system" };
+  private preferences: Preferences = {
+    messageLimitPerConnection: 20000,
+    theme: "system",
+    ...DEFAULT_TYPOGRAPHY,
+  };
   private messages: MessageDto[] = [];
   private statuses = new Map<string, ConnectionStatusDto>();
   private listeners = new Map<string, Set<EventHandler>>();
@@ -968,6 +977,12 @@ export class MockBackend {
       preferences.messageLimitPerConnection > 100000
     ) {
       throw new Error("每连接报文上限需为 1,000–100,000 之间的整数。");
+    }
+    if (!isUiFontSize(preferences.uiFontSize)) {
+      throw new Error("界面字号不在可选范围内。");
+    }
+    if (!isMonoFontSize(preferences.monoFontSize)) {
+      throw new Error("报文/代码字号不在可选范围内。");
     }
     this.preferences = { ...preferences };
     for (const conn of this.connections) this.enforceLimit(conn.id);
