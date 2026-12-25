@@ -1,107 +1,133 @@
 <p align="center">
-  <img src="assets/app-icon.svg" alt="MQTT Watch 图标" width="88" />
+  <img src="assets/app-icon.svg" alt="MQTT Watch icon" width="88" />
 </p>
 
 <h1 align="center">MQTT Watch</h1>
 
-<p align="center">同时监听多个 MQTT 服务，从杂乱的 topic 中快速挑出关心的报文。</p>
+<p align="center">Watch multiple MQTT brokers at once and pick the messages you care about out of the topic noise.</p>
 
-MQTT Watch（界面中文名「MQTT 观察器」）是面向开发与联调场景的 macOS 桌面 MQTT 客户端，基于 Tauri 2、React 与 Rust 构建。它把「多服务同时连接 → 订阅 → 实时查看 → 分类 / 搜索 / 处理 → 导出」放在同一个紧凑的工作界面里。
+<p align="center">
+  <strong>English</strong> · <a href="README.zh-CN.md">中文说明</a>
+</p>
 
-## 功能
+<p align="center">
+  <a href="assets/screenshots/light.png"><img src="assets/screenshots/light.png" alt="MQTT Watch in the light theme" width="49%" /></a>
+  <a href="assets/screenshots/dark.png"><img src="assets/screenshots/dark.png" alt="MQTT Watch in the dark theme" width="49%" /></a>
+</p>
 
-### 连接与订阅
+<p align="center"><sub>Light theme (left) and dark theme (right). Both screenshots use the built-in development mock data.</sub></p>
 
-- 保存多套 MQTT 服务配置并同时连接；支持 TCP / TLS、MQTT 3.1.1 / 5、用户名密码、Client ID、Keep Alive、Clean Session。
-- 自动重连采用指数退避（1 秒起、30 秒封顶），手动断开后停止重连；单个服务异常不影响其他服务。
-- 每个服务维护自己的订阅列表（topic filter + QoS 0/1/2），支持 `+`、`#` 通配符与保存前校验；连接中增删订阅即时生效，重连后自动恢复订阅。
-- 密码单独保存在 macOS 钥匙串，不写入状态文件，也不会回传给前端。
+MQTT Watch (shown as “MQTT 观察器” in the Chinese UI) is a macOS desktop MQTT client for development and debugging, built with Tauri 2, React, and Rust. It combines multiple concurrent brokers, subscriptions, live message viewing, classification, search, payload processing, publishing, and export in one compact workspace.
 
-### 报文查看
+## Features
 
-- 每个连接独立维护有界报文缓冲：默认 20,000 条，可在 1,000–100,000 条之间调整，超出后只淘汰该连接最旧的报文。
-- 虚拟滚动列表，支持时间、服务、topic、分类、QoS、Retain、Payload 列显示；列显隐与「精简显示」设置会保存在本机。
-- 拖动表头列边界可以调整相邻两列宽度（列宽按比例随窗口伸缩并保存在本机），双击边界恢复默认列宽；聚焦后支持 ←/→、Shift 加速与 Home/End。
-- 自动跟随最新报文；向上滚动后暂停跟随并提示新报文数；暂停只冻结界面，后台继续接收。
-- 支持按连接、topic 树（组 / 单条）、分类、「未分类」、关键字组合筛选，关键字匹配 topic 与当前可读文本。
-- 自定义分类支持名称、颜色、topic 规则；一条报文可属于多个分类，规则变更后当前缓冲区的报文立即重新归类。
-- 每个服务可配置有序处理链：`gzip` 解压、`Base64` 解码、`HEX` 转字节。处理成功结果用于搜索、详情与导出；任一步失败会展示原因并回退显示原始 payload，原始字节始终不变。
-- 详情抽屉支持文本 / JSON / HEX 视图、处理后 / 原始来源切换、复制 topic / 文本 / 原始 Base64，以及 ↑↓ 切换相邻报文。
-- 主题支持亮色、暗色、跟随系统；三栏分隔条可拖动调宽、键盘微调、双击恢复默认并记住宽度。
+### Connections and subscriptions
 
-### 导出
+- Save multiple MQTT broker profiles and connect to them concurrently. Supports TCP/TLS, MQTT 3.1.1 and 5, username/password, client ID, keep-alive, and clean session.
+- Automatic reconnects use exponential backoff (starting at 1 s, capped at 30 s); a manual disconnect stops reconnecting. A problem with one broker does not affect the others.
+- Every connection keeps its own subscription list (topic filter + QoS 0/1/2). `+` and `#` wildcards are validated before saving; changes while connected take effect immediately, and subscriptions are restored after reconnecting.
+- Passwords are stored in the macOS Keychain — never in the state file, and never sent back to the frontend.
 
-- 将当前筛选结果按列表顺序导出为 JSON 或 CSV，包含完整原始 payload（Base64）及处理结果字段。
-- JSON 保留筛选条件快照；CSV 使用 UTF-8 BOM，并按 RFC 4180 处理引号、逗号与换行。
-- 使用系统保存对话框，取消不会产生文件；导出范围不包含密码。
+### Messages
 
-## 技术栈
+- Every connection has an independent, in-memory buffer: 20,000 messages by default, adjustable between 1,000 and 100,000. When it is full, only the oldest messages from that connection are evicted.
+- A virtualized message list with optional time, service, topic, category, QoS, retain, and payload columns. Column visibility and the compact view are saved locally.
+- Drag column boundaries to resize adjacent columns (widths scale with the window and are saved locally); double-click a boundary to restore the default widths. A focused boundary also supports ←/→, Shift for larger steps, and Home/End.
+- Automatically follows the newest messages. Scrolling up pauses following and shows how many new messages have arrived; pausing the view freezes only the list, while messages keep arriving in the background.
+- Filter by connection, topic tree (group or leaf), category, “Uncategorized”, or keyword. Keywords match the topic and the currently readable text.
+- Custom categories with a name, color, and topic rules. A message can belong to multiple categories, and rule changes immediately reclassify messages in the current buffer.
+- Configure an ordered processing chain per connection: gzip inflate, Base64 decode, and HEX-to-bytes. The processed result is used for search, details, and export. If a step fails, its reason is shown and the raw payload is used as a fallback; the original bytes are never modified.
+- The detail drawer provides text / JSON / HEX views, a processed-vs-original switch, copy for topic / text / raw Base64, and ↑/↓ navigation between adjacent messages.
 
-| 层 | 技术 |
+### Publishing
+
+- Open the composer from the status bar and drag its top edge to resize it (200–560 px).
+- Choose the target service, topic, QoS, and retain (retain is off by default), and edit the payload as text, HEX, or Base64. Text payloads can be pretty-printed as JSON.
+- Use “以此发送” in the detail drawer to prefill the composer from a received message. Publishing is manual and single-message: nothing is queued offline, and messages are not replayed after a reconnect.
+
+### Export
+
+- Export the current filtered result in list order as JSON or CSV, including the full raw payload (Base64) and processed result fields.
+- JSON includes a snapshot of the active filters; CSV uses a UTF-8 BOM and RFC 4180 quoting for quotes, commas, and newlines.
+- Uses the system save dialog; cancelling creates no file. Export never includes passwords.
+
+### Appearance and layout
+
+- Light, dark, and system themes. The system option follows macOS appearance changes.
+- **Settings → Typography** offers a separate font and size for interface text and for message/code text. Interface sizes are 11–14 px; message/code sizes are 10–16 px. Fonts come from a small list of system presets (PingFang, Songti, Kaiti; SF Mono, Menlo, Monaco), with live preview and reset to defaults.
+- Three-pane layout with draggable splitters. Use the keyboard for fine adjustments, or double-click a splitter to restore the default width. Widths are remembered locally.
+
+## Tech stack
+
+| Layer | Technology |
 | --- | --- |
-| 桌面壳 | Tauri 2（Rust 后端 + macOS WKWebView） |
-| 前端 | React 18、TypeScript strict、Vite 6、Tailwind CSS 4、Radix UI、Zustand、TanStack Virtual |
-| MQTT 与后端 | `rumqttc`、`tokio`、`rustls`、`serde`、`keyring`、`flate2`、`base64` |
-| 测试 | Rust 单元测试、Node 逻辑断言、浏览器 / 真实窗口交互验证 |
+| Desktop shell | Tauri 2 (Rust backend + macOS WKWebView) |
+| Frontend | React 18, TypeScript strict, Vite 6, Tailwind CSS 4, Radix UI, Zustand, TanStack Virtual |
+| MQTT and backend | `rumqttc`, `tokio`, `rustls`, `serde`, `keyring`, `flate2`, `base64` |
+| Tests | Rust unit tests, Node logic assertions, browser and real-window interaction checks |
 
-## 开发
+## Development
 
-环境要求：macOS、Node.js（开发时使用 24）、pnpm（10+）、Rust stable。
+Requirements: macOS, Node.js (24 used during development), pnpm (10+), Rust stable.
 
 ```bash
 pnpm install
-pnpm tauri dev      # 启动完整桌面应用（会同时启动 Vite 开发服务）
+pnpm tauri dev      # start the full desktop app (also starts the Vite dev server)
 ```
 
-只想调前端时：
+To work on the frontend only:
 
 ```bash
 pnpm dev
-# 浏览器打开 http://localhost:1420/?mock=1
+# open http://localhost:1420/?mock=1 in a browser
 ```
 
-`?mock=1` 会启用仅开发环境可用的内存演示后端，不写入本地状态；`?mock=1&seed=empty` 进入首次使用的空状态。
+`?mock=1` enables the in-memory demo backend, which is available in development only and never writes local state. `?mock=1&seed=empty` starts from the first-run empty state. The screenshots in this README were taken with this mock backend.
 
-## 构建与测试
+## Build and tests
 
 ```bash
-pnpm build                      # TS 类型检查 + 前端构建
-pnpm tauri build --bundles app   # 构建 macOS .app
+pnpm build                        # TypeScript check + frontend build
+pnpm tauri build --bundles app    # build the macOS .app
 ```
 
-产物位于 `src-tauri/target/release/bundle/macos/MQTT Watch.app`；本地分发时可复制到 `dist/MQTT Watch.app`（`dist/` 已忽略）。
+The app bundle is written to `src-tauri/target/release/bundle/macos/MQTT Watch.app`. For local distribution you can copy it to `dist/MQTT Watch.app` (`dist/` is ignored by git).
 
 ```bash
 pnpm exec tsc --noEmit
 bash src/lib/__tests__/run-store-limit.sh
 cargo test --manifest-path src-tauri/Cargo.toml
-cargo clippy --manifest-path src-tauri/Cargo.toml --lib --tests
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
 ```
 
-当前基线：Node 断言 170 条，Rust 测试 82 passed / 1 ignored（真实钥匙串 smoke 默认忽略，需要完整权限手工运行）。部分 Rust 端到端测试使用本机 `mosquitto`。
+Current baseline: 258 Node assertions; Rust tests: 90 passed, 1 ignored (the real-Keychain smoke test is ignored by default and requires a manual run with full access). Some Rust end-to-end tests use a local `mosquitto` installation.
 
-> 本地 `pnpm tauri build` 生成的是 ad-hoc 签名构建；重新打包后 macOS 可能再次询问钥匙串访问权限。正式分发包需要使用稳定的 Apple 签名 / 公证配置。
+> A local `pnpm tauri build` produces an ad-hoc signed build; macOS may ask for Keychain access again after rebuilding. A stable Apple signing / notarization setup is required for proper distribution.
 
-## 本地数据与安全
+## Local data and security
 
-- 状态文件：`~/Library/Application Support/com.kdylan.mqttwatch/state.json`，包含服务配置、分类与偏好，采用临时文件 + 原子替换写入。
-- 密码：存放在 macOS 钥匙串，service 为 `com.kdylan.mqttwatch`，account 为连接 id；删除连接时一并删除。
-- 报文只保存在当前进程内存中，退出应用即清空；需要留存时请主动导出。
+- State file: `~/Library/Application Support/com.kdylan.mqttwatch/state.json`. It holds connection settings, categories, and preferences and is written atomically through a temporary file.
+- Passwords: stored in the macOS Keychain (service `com.kdylan.mqttwatch`, account = connection id) and removed when the connection is deleted.
+- Messages live only in memory for the current process and are cleared when the app exits. Export them if you want to keep them.
 
-## 目录结构
+## Project structure
 
 ```text
 mqtt-watch/
-├── assets/                     应用图标
-├── src/                        React 前端
-│   ├── components/             UI 基础组件、布局、应用栏、弹窗
-│   ├── features/               服务 / 订阅 / topic / 报文 / 分类 / 设置
-│   ├── hooks/                  消息、主题、栏宽等状态 hooks
-│   └── lib/                    IPC 类型、store、筛选、导出、mock 与测试
-├── src-tauri/                  Tauri 2 Rust 后端
-│   ├── src/                    连接监督、报文缓冲、处理链、存储、命令
+├── assets/
+│   ├── app-icon.svg
+│   └── screenshots/              light.png / dark.png
+├── src/                        React frontend
+│   ├── components/             UI primitives, layout, app bar, dialogs
+│   ├── features/               connections / subscriptions / topics / messages / categories / settings
+│   ├── hooks/                  message, theme, typography, and layout hooks
+│   └── lib/                    IPC types, store, filtering, export, mock, and tests
+├── src-tauri/                  Tauri 2 Rust backend
+│   ├── src/                    connection supervisor, message buffer, processing chain, storage, commands
 │   └── tauri.conf.json
-├── README.md
+├── README.md                   English (this file)
+├── README.zh-CN.md             中文说明
 ├── package.json
 ├── pnpm-lock.yaml
 └── vite.config.ts
